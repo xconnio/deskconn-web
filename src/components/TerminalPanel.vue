@@ -50,6 +50,7 @@ interface TabState {
   num: number
   label: string
   shellId: string
+  prevShellId: string
   term: Terminal | null
   fitAddon: FitAddon | null
   session: Session | null
@@ -99,7 +100,7 @@ const terminalPanelStyle = computed(() =>
     : undefined,
 )
 
-function createTabState(): TabState {
+function createTabState(prevShellId = ''): TabState {
   const used = new Set(tabs.value.map(t => t.num))
   let n = 1
   while (used.has(n)) n++
@@ -108,6 +109,7 @@ function createTabState(): TabState {
     num: n,
     label: `Terminal ${n}`,
     shellId: '',
+    prevShellId,
     term: null,
     fitAddon: null,
     session: null,
@@ -176,7 +178,7 @@ async function startShell(tab: TabState) {
       (bytes) => { if (!tab.closed) tab.term?.write(bytes) },
       () => { if (!tab.closed) closeTab(tab.id) },
       undefined,
-      tab.id === 0 ? props.exec : undefined,
+      tab.id === 0 ? props.exec : tab.prevShellId ? { command: '', prev_shell: tab.prevShellId } : undefined,
     )
     if (tab.closed) { conn.close(); return }
     tab.conn = conn
@@ -273,7 +275,7 @@ async function initTab(tab: TabState) {
 }
 
 async function addTab() {
-  const tab = createTabState()
+  const tab = createTabState(activeTab.value?.shellId)
   tabs.value = [...tabs.value, tab]
   activeTabId.value = tab.id
   // initTab needs the new tab's .terminal-mount div (v-for'd below) to
