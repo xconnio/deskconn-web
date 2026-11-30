@@ -32,6 +32,8 @@ export interface ShellExec {
   command: string
   args?: string[]
   dir?: string
+  /** With no dir, start in this live shell's cwd (a new tab opened from it). */
+  prev_shell?: string
 }
 
 interface ShellControlMsg extends Partial<ShellExec> {
