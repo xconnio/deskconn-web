@@ -52,12 +52,10 @@ export async function exercise(server: Record<string, string>) {
       .subscribe('to-provider', () => {
         clientCandidates++
       })
-      .execute()
     const inbound = await observer.native
       .subscribe('to-client', () => {
         serverCandidates++
       })
-      .execute()
     stage = 'WebRTC connect'
     const [direct, rtc] = await connectWAMP(
       new ClientConfig(
@@ -84,7 +82,6 @@ export async function exercise(server: Record<string, string>) {
           await invocation.sendProgress(['second'])
           return new Result(['done'])
         })
-        .execute()
       try {
         const call = await routed.callProgress('app.progress')
         const chunks: unknown[] = []
