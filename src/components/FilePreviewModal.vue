@@ -16,6 +16,7 @@ import { uploadFileToPath, type UploadProgress } from '@/utils/fileUpload'
 import { downloadUrl, downloadBlob } from '@/utils/download'
 import { streamFileData, downloadFile, ensureDownloadServiceWorker, type DownloadProgressState } from '@/utils/fileDownload'
 import { dirName, joinPath } from '@/utils/filePath'
+import { openMediaStream } from '@/utils/mediaStream'
 import {
   type FilePreviewType,
   formatSize,
@@ -210,49 +211,6 @@ function preloadImageNeighbors() {
   pruneImageBlobCache(keep)
 }
 
-// Bridges range-request messages coming from the stream service worker (see
-// sw-download.ts) to the raw file-stream range protocol (fileStream.ts).
-// Multiple range requests (e.g. a browser probing both the start and end of an
-// MP4 for its moov box) can be in flight concurrently, each tagged with its own
-// reqID and served by its own channel/stream.
-function startStreamBridge(port: MessagePort, session: Session, realm: string, path: string): () => void {
-  const controllers = new Map<number, AbortController>()
-
-  async function handleRangeRequest(reqID: number, offset: number, length: number) {
-    const controller = new AbortController()
-    controllers.set(reqID, controller)
-    try {
-      const { stream } = await requestRangeStream(session, realm, path, offset, length, controller.signal)
-      const reader = stream.getReader()
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        const buf = value.slice().buffer
-        port.postMessage({ type: 'chunk', reqID, chunk: buf }, [buf])
-      }
-      port.postMessage({ type: 'range-done', reqID })
-    } catch (err) {
-      if (!controller.signal.aborted) {
-        port.postMessage({ type: 'error', reqID, message: err instanceof Error ? err.message : 'Stream failed' })
-      }
-    } finally {
-      controllers.delete(reqID)
-    }
-  }
-
-  port.onmessage = (event: MessageEvent) => {
-    const data = event.data ?? {}
-    if (data.type === 'range-request') { void handleRangeRequest(data.reqID, data.offset, data.length); return }
-    if (data.type === 'cancel') controllers.get(data.reqID)?.abort()
-  }
-  port.start()
-
-  return () => {
-    for (const controller of controllers.values()) controller.abort()
-    port.close()
-  }
-}
-
 let activeStreamCleanup: (() => void) | null = null
 
 function stopActiveStream() {
@@ -273,16 +231,15 @@ async function openStreamedMedia(pt: FilePreviewType): Promise<boolean> {
 
   stopActiveStream()
 
-  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  const mc = new MessageChannel()
-  const stopBridge = startStreamBridge(mc.port1, props.session, props.realm, currentEntry.value.path)
-  activeStreamCleanup = () => { stopBridge(); sw.postMessage({ type: 'stream-close', id }) }
-
-  sw.postMessage({ type: 'stream-init', id, size: currentEntry.value.size, mimeType: getMimeType(currentEntry.value.name) }, [mc.port2])
+  const { session, realm } = props
+  const { path, name, size } = currentEntry.value
+  const media = openMediaStream(sw, name, size, getMimeType(name), async (offset, length, signal) =>
+    (await requestRangeStream(session, realm, path, offset, length, signal)).stream)
+  activeStreamCleanup = media.close
 
   if (previewBlobUrl.value) { URL.revokeObjectURL(previewBlobUrl.value); previewBlobUrl.value = '' }
   previewType.value = pt
-  previewBlobUrl.value = `/_stream/${id}/${encodeURIComponent(currentEntry.value.name)}`
+  previewBlobUrl.value = media.url
   previewLoading.value = false
   previewError.value = ''
   return true

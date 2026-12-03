@@ -4,4 +4,5 @@ export const CONFIG_DEFAULTS = {
   WAMP_REALM: 'com.deskconn',
   REGISTRATION_AUTHID: 'deskconn-web-app',
   REGISTRATION_PRIVATE_KEY: '',
+  SHARE_URL: 'https://share.deskconn.com',
 }

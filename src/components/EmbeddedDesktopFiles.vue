@@ -13,6 +13,9 @@ import { floatingWindowActionsKey, floatingWindowMenuKey, floatingWindowMobileKe
 import type { FileBrowseResult, FileEntry } from '@/types'
 import { parseFileEntry, createFileBrowser } from '@/utils/fileBrowse'
 import { encryptedCall } from '@/utils/encryptedCall'
+import { useAuthStore } from '@/stores/auth'
+import { useMachinesStore } from '@/stores/machines'
+import { createShare } from '@/services/shares'
 import {
   encryptPayload,
   decryptPayload,
@@ -136,6 +139,10 @@ const actionSheetVisible = ref(false)
 const dropdownPos = ref<{ top: number; right: number } | null>(null)
 const showRenameDialog = ref(false)
 const showDeleteDialog = ref(false)
+const showShareDialog = ref(false)
+const shareForm = reactive({ who: 'link' as 'link' | 'people', emails: '', days: 7, maxDownloads: '' })
+const shareLink = ref('')
+const shareCopied = ref(false)
 const renameInput = ref('')
 const clipboard = ref<FileEntry | null>(null)
 const isOperating = ref(false)
@@ -970,6 +977,69 @@ function startRename() {
   })
 }
 
+// Owners and admins may share a machine's files, when signed in with a Deskconn account.
+const shareMachine = computed(() => {
+  const desktop = useMachinesStore().desktops.find((d) => d.realm === props.realm)
+  const canShare = desktop?.authid && (desktop.role === 'owner' || desktop.role === 'admin')
+  return canShare && useAuthStore().session ? desktop : null
+})
+
+function startShare() {
+  actionSheetVisible.value = false
+  Object.assign(shareForm, { who: 'link', emails: '', days: 7, maxDownloads: '' })
+  shareLink.value = ''
+  operationError.value = ''
+  showShareDialog.value = true
+}
+
+async function confirmShare() {
+  const cloud = useAuthStore().session
+  if (!actionSheetEntry.value || !session.value || !cloud || !shareMachine.value?.authid) return
+  const recipients = shareForm.who === 'people' ? shareForm.emails.split(/[\s,;]+/).filter(Boolean) : []
+  if (shareForm.who === 'people' && !recipients.length) {
+    operationError.value = 'Add the email of at least one person.'
+    return
+  }
+  // v-model gives a number for a number input, '' when empty.
+  const maxDownloads = shareForm.maxDownloads === '' ? null : Number(shareForm.maxDownloads)
+  if (maxDownloads !== null && !(Number.isInteger(maxDownloads) && maxDownloads >= 1)) {
+    operationError.value = 'Downloads must be a whole number, 1 or more.'
+    return
+  }
+  isOperating.value = true
+  operationError.value = ''
+  try {
+    shareLink.value = await createShare(cloud, session.value, props.realm, shareMachine.value.authid, actionSheetEntry.value.path, {
+      recipients,
+      expiresInDays: shareForm.days,
+      maxDownloads,
+    })
+  } catch (err) {
+    operationError.value = formatDesktopError(err)
+  } finally {
+    isOperating.value = false
+  }
+}
+
+function closeShareDialogUnlessLinked() {
+  if (shareLink.value) return
+  showShareDialog.value = false
+  operationError.value = ''
+}
+
+async function copyShareLink() {
+  operationError.value = ''
+  try {
+    await navigator.clipboard.writeText(shareLink.value)
+  } catch {
+    // The browser may refuse (no permission, or the page not focused): the link is still shown.
+    operationError.value = 'Couldn’t copy it: select the link above and copy it yourself.'
+    return
+  }
+  shareCopied.value = true
+  setTimeout(() => (shareCopied.value = false), 2000)
+}
+
 function startDelete() {
   if (!supportedFileProcedures.value.delete) return
   actionSheetVisible.value = false
@@ -1674,6 +1744,9 @@ onUnmounted(() => {
       <button v-if="supportedFileProcedures.copy" class="dropdown-item" @click="copyToClipboard">
         <i class="bi bi-clipboard"></i>Copy
       </button>
+      <button v-if="shareMachine && !actionSheetEntry.is_symlink" class="dropdown-item" @click="startShare">
+        <i class="bi bi-share"></i>Share…
+      </button>
       <div
         v-if="supportedFileProcedures.delete && (supportedFileProcedures.rename || supportedFileProcedures.copy)"
         class="dropdown-divider"
@@ -1803,6 +1876,66 @@ onUnmounted(() => {
           {{ isOperating ? 'Renaming…' : 'Rename' }}
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Share dialog -->
+  <!-- Once there's a link, only Done closes it: a public link isn't shown again. -->
+  <div v-if="showShareDialog && actionSheetEntry" class="fs-overlay dialog-overlay" @click.self="closeShareDialogUnlessLinked">
+    <div class="action-dialog">
+      <h4 class="dialog-title">Share "{{ actionSheetEntry.name }}"</h4>
+      <template v-if="!shareLink">
+        <div class="share-who">
+          <label><input v-model="shareForm.who" type="radio" value="link" :disabled="isOperating" /> Anyone with the link</label>
+          <label><input v-model="shareForm.who" type="radio" value="people" :disabled="isOperating" /> Only these people</label>
+        </div>
+        <input
+          v-if="shareForm.who === 'people'"
+          v-model="shareForm.emails"
+          type="text"
+          inputmode="email"
+          class="rename-input"
+          placeholder="Emails, separated by commas"
+          :disabled="isOperating"
+        />
+        <div class="share-limits">
+          <label>
+            Expires after
+            <select v-model.number="shareForm.days" class="rename-input" :disabled="isOperating">
+              <option :value="1">1 day</option>
+              <option :value="7">7 days</option>
+              <option :value="30">30 days</option>
+            </select>
+          </label>
+          <label>
+            Downloads
+            <input v-model="shareForm.maxDownloads" type="number" min="1" step="1" class="rename-input" placeholder="Unlimited" :disabled="isOperating" />
+          </label>
+        </div>
+        <p class="dialog-body">
+          It downloads straight from this machine, so the machine has to be on.
+          {{ shareForm.who === 'people' ? 'They sign in to Deskconn to open it.' : 'Anyone who has the link can download it.' }}
+        </p>
+        <p v-if="operationError" class="op-error">{{ operationError }}</p>
+        <div class="dialog-actions">
+          <button class="dialog-btn" :disabled="isOperating" @click="showShareDialog = false; operationError = ''">Cancel</button>
+          <button class="dialog-btn dialog-btn-primary" :disabled="isOperating" @click="confirmShare">
+            {{ isOperating ? 'Sharing…' : 'Create link' }}
+          </button>
+        </div>
+      </template>
+      <template v-else>
+        <input :value="shareLink" type="text" class="rename-input" readonly @focus="($event.target as HTMLInputElement).select()" />
+        <p class="dialog-body">
+          {{ shareForm.who === 'people' ? 'Send this link to them.' : 'Copy the link now: it holds the key, and isn’t shown again.' }}
+          Stop sharing from Settings → Shares.
+        </p>
+        <p v-if="operationError" class="op-error">{{ operationError }}</p>
+        <div class="dialog-actions">
+          <button class="dialog-btn" @click="showShareDialog = false; operationError = ''">Done</button>
+          <button class="dialog-btn dialog-btn-primary" @click="copyShareLink">{{ shareCopied ? 'Copied' : 'Copy link' }}</button>
+        </div>
+      </template>
     </div>
   </div>
 
@@ -2611,6 +2744,24 @@ onUnmounted(() => {
 
 .rename-input:disabled {
   opacity: 0.6;
+}
+
+.share-who {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.share-limits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+  color: #778697;
+}
+
+.share-limits .rename-input {
+  margin-top: 0.25rem;
 }
 
 .op-error {

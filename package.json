@@ -21,7 +21,11 @@
     "test:transports": "node tests/transports.mjs",
     "electron:start": "electron .",
     "electron:dev": "run-p -r \"dev -- --strictPort\" \"electron:start -- --dev-url=http://localhost:5173\"",
-    "electron:build": "npm run build && electron-builder --publish never"
+    "electron:build": "npm run build && electron-builder --publish never",
+    "test": "vitest run && npm run share:test",
+    "share:dev": "vite --config share/vite.config.ts",
+    "share:build": "vite build --config share/vite.config.ts",
+    "share:test": "vitest run --config share/vite.config.ts"
   },
   "dependencies": {
     "@noble/ciphers": "^2.4.0",
@@ -60,10 +64,12 @@
     "eslint-plugin-vue": "~10.11.1",
     "jiti": "^2.7.0",
     "npm-run-all2": "^9.0.4",
+    "playwright-core": "^1.65.1",
     "prettier": "3.9.10",
     "typescript": "~6.0.3",
     "vite": "^8.3.5",
     "vite-plugin-vue-devtools": "^8.2.1",
+    "vitest": "^5.1.2",
     "vue-eslint-parser": "^10.4.1",
     "vue-tsc": "^3.3.13"
   },

@@ -16,6 +16,8 @@ export interface Desktop {
   id: string
   name: string
   realm: string
+  // The machine's ID with the account service; absent in standalone mode.
+  authid?: string
   icon: string
   user_id?: string
   role?: string

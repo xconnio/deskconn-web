@@ -10,6 +10,10 @@ build:
 run:
 	npm run dev
 
+# share.deskconn.com's site, on port 5174.
+run-share:
+	npm run share:dev
+
 run-desktop:
 	npm run electron:dev
 
@@ -51,6 +55,16 @@ build-docker-arm64:
 push-docker:
 	@[ "$$CI" = true ] || { echo "push-docker only runs in CI"; exit 1; }
 	$(DOCKER_BUILD) --platform linux/amd64,linux/arm64 --push .
+
+SHARE_IMAGE := xconnio/deskconn-share-web
+DOCKER_BUILD_SHARE := docker buildx build -f share/Dockerfile -t $(SHARE_IMAGE):$(VERSION) -t $(SHARE_IMAGE):latest
+
+build-docker-share:
+	$(DOCKER_BUILD_SHARE) --platform linux/amd64,linux/arm64 .
+
+push-docker-share:
+	@[ "$$CI" = true ] || { echo "push-docker-share only runs in CI"; exit 1; }
+	$(DOCKER_BUILD_SHARE) --platform linux/amd64,linux/arm64 --push .
 
 run-docker:
 	docker compose up web
