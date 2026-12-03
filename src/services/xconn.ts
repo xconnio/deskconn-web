@@ -44,13 +44,12 @@ class OwnedSession {
   readonly native: Raw<CoreSession>
   private closing?: Promise<void>
 
-  call(uri: string, args: unknown[] = [], kwargs: Dictionary = {}, options: Dictionary = {}) {
-    return this.native
+  async call(uri: string, args: unknown[] = [], kwargs: Dictionary = {}, options: Dictionary = {}) {
+    return await this.native
       .call(uri)
       .args(...args)
       .kwargs(kwargs)
       .options(options)
-      .execute()
   }
 
   async callProgress(uri: string, args: unknown[] = [], kwargs: Dictionary = {}) {
@@ -136,13 +135,13 @@ class OwnedSession {
     if (input) {
       const offered = await this.native.offerStream()
       stream = offered.stream
-      void this.native.call(procedure).arg(null).arg(offered.reference).signal(cancellation.signal).execute()
+      void this.native.call(procedure).arg(null).arg(offered.reference).signal(cancellation.signal).send()
         .catch((error: unknown) => {
           failure = error
           return stream.close()
         })
     } else {
-      const result = await this.native.call(procedure).signal(cancellation.signal).execute()
+      const result = await this.native.call(procedure).signal(cancellation.signal)
       stream = await result.argStream(1)
     }
     const close = async () => {
