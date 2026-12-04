@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { save, type Progress } from '../lib/download'
 import { formatDate, formatSize } from '../lib/format'
 import { messageFor } from '../lib/messages'
-import { previewOf } from '../lib/media'
+import { maxPreview, previewOf } from '../lib/media'
 import { LOGIN_EXPIRED, Machine, ShareVisit, type Access, type ShareInfo } from '../lib/share'
 import { ShareError } from '../lib/shareStream'
 import FolderBrowser from './FolderBrowser.vue'
@@ -27,7 +27,12 @@ let visit: ShareVisit | null = null
 // One connection to the machine for the page: previewing, then downloading, is one download.
 const machine = new Machine(() => visit!)
 
-const canPreview = computed(() => info.value?.content_type === 'file' && info.value.size !== null && !!previewOf(info.value.name))
+// By its name only: looking at its content would open the connection, which counts a download.
+const canPreview = computed(() => {
+  const i = info.value
+  const type = i?.content_type === 'file' && i.size !== null ? previewOf(i.name) : null
+  return !!type && (type === 'audio' || type === 'video' || i!.size! <= maxPreview(type))
+})
 
 const UNAVAILABLE: Record<string, string> = {
   revoked: 'The sender has stopped sharing this.',

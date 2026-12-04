@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// An image, video or audio file of the share, shown over the page as the Files app's preview
-// shows it: images step through their folder's other images (arrows, ← →), media plays and seeks.
+// A file of the share, shown over the page as the Files app's preview shows it: images step
+// through their folder's other images (arrows, ← →), media plays and seeks, PDFs show in the
+// browser's viewer, and text as it is.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { save } from '../lib/download'
 import { formatSize } from '../lib/format'
-import { imageUrl, MAX_IMAGE_PREVIEW, mediaUrl, previewOf } from '../lib/media'
+import { blobUrl, maxPreview, mediaUrl, previewOf, textOf, type Preview } from '../lib/media'
 import { messageFor } from '../lib/messages'
 import type { Machine } from '../lib/share'
 
@@ -13,6 +14,8 @@ export interface PreviewFile {
   relPath: string
   name: string
   size: number
+  // When its content, not its name, showed what it is: text.
+  kind?: Preview
 }
 
 const props = defineProps<{ machine: Machine; files: PreviewFile[]; start: number }>()
@@ -20,7 +23,8 @@ const emit = defineEmits<{ close: [] }>()
 
 const index = ref(props.start)
 const file = computed(() => props.files[index.value]!)
-const type = computed(() => previewOf(file.value.name))
+const type = computed(() => file.value.kind ?? previewOf(file.value.name))
+const text = ref<string | null>(null)
 const url = ref('')
 const error = ref('')
 const saving = ref(false)
@@ -36,6 +40,7 @@ function release() {
   stop?.()
   stop = null
   url.value = ''
+  text.value = null
 }
 
 // The file's size now: a folder's listing may be out of date, and a file that grew would be
@@ -52,9 +57,15 @@ async function load() {
   try {
     const size = await sizeNow(relPath)
     if (shown !== index.value) return
-    if (type.value === 'image') {
-      if (size > MAX_IMAGE_PREVIEW) throw new Error(`It’s over ${formatSize(MAX_IMAGE_PREVIEW)}: download it instead.`)
-      const object = await imageUrl(props.machine, relPath, name, size)
+    const kind = type.value!
+    if (kind !== 'audio' && kind !== 'video' && size > maxPreview(kind)) {
+      throw new Error(`It’s over ${formatSize(maxPreview(kind))}: download it instead.`)
+    }
+    if (kind === 'text') {
+      const content = await textOf(props.machine, relPath, size)
+      if (shown === index.value) text.value = content
+    } else if (kind === 'image' || kind === 'pdf') {
+      const object = await blobUrl(props.machine, relPath, name, size)
       if (shown !== index.value) return URL.revokeObjectURL(object)
       stop = () => URL.revokeObjectURL(object)
       url.value = object
@@ -114,8 +125,10 @@ onBeforeUnmount(() => {
     <div class="stage">
       <button v-if="prev !== null" type="button" class="step" aria-label="Previous image" @click="index = prev">‹</button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <pre v-else-if="text !== null" class="text">{{ text }}</pre>
       <p v-else-if="!url" class="muted">Loading from the sender’s computer…</p>
       <img v-else-if="type === 'image'" :src="url" :alt="file.name" />
+      <iframe v-else-if="type === 'pdf'" :src="url" :title="file.name" />
       <video v-else-if="type === 'video'" :src="url" controls autoplay playsinline />
       <audio v-else :src="url" controls autoplay />
       <button v-if="next !== null" type="button" class="step" aria-label="Next image" @click="index = next">›</button>

@@ -5,11 +5,12 @@
 // reachable: the machine refuses any path that isn't in it.
 import { computed, onMounted, reactive, ref, shallowRef, triggerRef } from 'vue'
 
+import { iconClassForEntry, iconStyleForEntry } from '@/utils/entryIcons'
 import { getFilePreviewType } from '@/utils/fileTypes'
 
 import { save, type Progress } from '../lib/download'
 import { formatSize } from '../lib/format'
-import { previewOf } from '../lib/media'
+import { isReadable, previewOf } from '../lib/media'
 import { messageFor } from '../lib/messages'
 import type { Machine } from '../lib/share'
 import { MAX_THUMBNAILS, type ShareEntry } from '../lib/shareStream'
@@ -50,12 +51,10 @@ function nameOf(entry: ShareEntry) {
   return entry.rel_path.slice(entry.rel_path.lastIndexOf('/') + 1)
 }
 
-const ICONS = { image: '🖼️', video: '🎞️', audio: '🎵' }
-
+// As the Files app draws them.
 function iconOf(entry: ShareEntry) {
-  if (entry.is_dir) return '📁'
-  const preview = previewOf(nameOf(entry))
-  return preview ? ICONS[preview] : '📄'
+  const named = { name: nameOf(entry), is_dir: entry.is_dir }
+  return { icon: iconClassForEntry(named), style: iconStyleForEntry(named) }
 }
 
 function byKindThenName(a: ShareEntry, b: ShareEntry) {
@@ -120,14 +119,22 @@ function showMore() {
   if (!listing.value) void fetchThumbnails()
 }
 
-function open(entry: ShareEntry) {
+// Previewed when the Files app would, or when it reads as text; otherwise saved. Looking costs
+// nothing: the download was counted once, when the folder was opened.
+async function open(entry: ShareEntry) {
   if (entry.is_dir) return go(entry.rel_path)
-  if (!previewOf(nameOf(entry))) return saveFile(entry)
-  const files = visible.value.filter((e) => !e.is_dir && previewOf(nameOf(e)))
-  preview.value = {
-    files: files.map((e) => ({ relPath: e.rel_path, name: nameOf(e), size: e.size })),
-    start: files.indexOf(entry),
+  const name = nameOf(entry)
+  if (previewOf(name)) {
+    const files = visible.value.filter((e) => !e.is_dir && previewOf(nameOf(e)))
+    preview.value = {
+      files: files.map((e) => ({ relPath: e.rel_path, name: nameOf(e), size: e.size })),
+      start: files.indexOf(entry),
+    }
+    return
   }
+  const readable = await isReadable(props.machine, entry.rel_path, entry.size).catch(() => false)
+  if (!readable) return saveFile(entry)
+  preview.value = { files: [{ relPath: entry.rel_path, name, size: entry.size, kind: 'text' }], start: 0 }
 }
 
 async function saveFile(entry: ShareEntry) {
@@ -152,13 +159,18 @@ onMounted(() => go(path.value))
 
 <template>
   <div class="browser">
-    <nav class="crumbs" aria-label="Folder">
+    <nav class="breadcrumb-strip" aria-label="Folder">
       <template v-for="(crumb, i) in crumbs" :key="crumb.path">
-        <span v-if="i > 0" class="muted" aria-hidden="true">/</span>
-        <button v-if="i < crumbs.length - 1" type="button" class="link" @click="go(crumb.path)">
-          {{ crumb.name }}
+        <span v-if="i > 0" class="breadcrumb-sep" aria-hidden="true">/</span>
+        <button
+          type="button"
+          class="breadcrumb-chip"
+          :class="{ 'breadcrumb-chip-current': i === crumbs.length - 1 }"
+          :aria-current="i === crumbs.length - 1 ? 'page' : undefined"
+          @click="i < crumbs.length - 1 && go(crumb.path)"
+        >
+          <i v-if="i === 0" class="bi bi-house" aria-hidden="true"></i>{{ crumb.name }}
         </button>
-        <span v-else aria-current="page">{{ crumb.name }}</span>
       </template>
     </nav>
 
@@ -181,16 +193,29 @@ onMounted(() => go(path.value))
     </p>
     <p v-else-if="!error && entries.length === 0" class="muted">This folder is empty.</p>
 
-    <ul v-if="entries.length" class="entries">
-      <li v-for="entry in visible" :key="entry.rel_path">
-        <button type="button" :disabled="!entry.is_dir && !!saving" @click="open(entry)">
-          <img v-if="thumbnails.get(entry.rel_path)" class="thumb" :src="thumbnails.get(entry.rel_path)" alt="" />
-          <span v-else class="icon" aria-hidden="true">{{ iconOf(entry) }}</span>
-          <span class="what">{{ nameOf(entry) }}</span>
-          <span v-if="!entry.is_dir" class="muted small">{{ formatSize(entry.size) }}</span>
-        </button>
-      </li>
-    </ul>
+    <div v-if="entries.length" class="entry-list">
+      <button
+        v-for="entry in visible"
+        :key="entry.rel_path"
+        type="button"
+        class="entry-row"
+        :disabled="!entry.is_dir && !!saving"
+        @click="open(entry)"
+      >
+        <span class="entry-main">
+          <span
+            class="entry-icon"
+            :class="{ 'entry-icon--thumb': thumbnails.get(entry.rel_path) }"
+            :style="thumbnails.get(entry.rel_path) ? undefined : iconOf(entry).style"
+          >
+            <img v-if="thumbnails.get(entry.rel_path)" class="entry-thumb" :src="thumbnails.get(entry.rel_path)" alt="" />
+            <i v-else class="bi" :class="iconOf(entry).icon" aria-hidden="true"></i>
+          </span>
+          <span class="entry-name">{{ nameOf(entry) }}</span>
+        </span>
+        <span class="entry-size">{{ entry.is_dir ? 'Folder' : formatSize(entry.size) }}</span>
+      </button>
+    </div>
     <button v-if="entries.length > shown" type="button" @click="showMore">
       Show more ({{ entries.length - shown }} left)
     </button>
@@ -198,3 +223,185 @@ onMounted(() => go(path.value))
     <MediaPreview v-if="preview" :machine="machine" :files="preview.files" :start="preview.start" @close="preview = null" />
   </div>
 </template>
+
+<style scoped>
+/* The Files app's folder view (EmbeddedDesktopFiles.vue), in this site's colours. */
+.breadcrumb-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  margin-bottom: 12px;
+  scrollbar-width: none;
+}
+
+.breadcrumb-sep {
+  color: var(--muted);
+  font-size: 0.85rem;
+  flex-shrink: 0;
+  user-select: none;
+  padding: 0 2px;
+}
+
+.breadcrumb-chip {
+  min-height: 0;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 6px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.breadcrumb-chip .bi {
+  margin-right: 4px;
+}
+
+.breadcrumb-chip-current {
+  color: var(--text);
+  font-weight: 700;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .breadcrumb-chip:not(.breadcrumb-chip-current):hover {
+    background: var(--bg);
+    color: var(--text);
+  }
+}
+
+.entry-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.entry-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 0;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  padding: 15px 16px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+@media (hover: hover) {
+  .entry-row:not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--text) 20%, transparent);
+    box-shadow: 0 10px 24px rgb(71 85 105 / 0.08);
+  }
+}
+
+.entry-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+}
+
+.entry-icon {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  font-size: 1.15rem;
+  flex: 0 0 auto;
+}
+
+.entry-icon--thumb {
+  background: #111;
+  overflow: hidden;
+}
+
+.entry-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.entry-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry-size {
+  color: var(--muted);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* The Files app's icon grid, on wider screens. */
+@media (min-width: 768px) {
+  .entry-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+    gap: 3px;
+  }
+
+  .entry-row {
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 13px 6px 11px;
+    gap: 8px;
+    border: 1.5px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    text-align: center;
+  }
+
+  .entry-main {
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .entry-icon {
+    width: 52px;
+    height: 52px;
+    font-size: 1.65rem;
+    border-radius: 12px;
+  }
+
+  .entry-name {
+    font-size: 0.69rem;
+    font-weight: 600;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.35;
+    max-width: 100%;
+    word-break: break-word;
+  }
+
+  .entry-size {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) and (hover: hover) {
+  .entry-row:not(:disabled):hover {
+    background: var(--bg);
+    border-color: var(--line);
+    box-shadow: none;
+  }
+}
+</style>
