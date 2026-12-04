@@ -8,6 +8,8 @@ export const WAMP_WT_CERT_URL =
 export const WAMP_REALM = runtimeConfig.WAMP_REALM ?? import.meta.env.VITE_WAMP_REALM ?? CONFIG_DEFAULTS.WAMP_REALM
 export const REGISTRATION_AUTHID =
   runtimeConfig.REGISTRATION_AUTHID ?? import.meta.env.VITE_REGISTRATION_AUTHID ?? CONFIG_DEFAULTS.REGISTRATION_AUTHID
+// The share site, which signs in through /share/authorize: the only place that sends its code.
+export const SHARE_URL = runtimeConfig.SHARE_URL ?? import.meta.env.VITE_SHARE_URL ?? CONFIG_DEFAULTS.SHARE_URL
 
 // Baked in at Docker build time from a GitHub Actions secret (see Dockerfile/docker.yml),
 // not part of the runtime __APP_CONFIG__ path used for the vars above.

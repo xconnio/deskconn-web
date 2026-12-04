@@ -1,6 +1,7 @@
 import { fileURLToPath, URL } from 'node:url'
 
 import { defineConfig, loadEnv } from 'vite'
+import { configDefaults } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import type { Plugin } from 'vite'
@@ -57,6 +58,10 @@ export default defineConfig(({ mode }) => {
     ],
     optimizeDeps: {
       exclude: ['@xconnio/xconn'],
+    },
+    // share/ is its own app, tested with its own config (npm run share:test).
+    test: {
+      exclude: [...configDefaults.exclude, 'share/**'],
     },
     resolve: {
       alias: {

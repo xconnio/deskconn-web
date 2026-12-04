@@ -47,6 +47,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/share/authorize',
+      name: 'share-authorize',
+      component: () => import('../views/ShareAuthorizeView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/machine/:realm',
       name: 'desktop-launcher',
       component: () => import('../views/LauncherView.vue'),

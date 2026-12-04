@@ -84,6 +84,10 @@ export const authService = {
     return session.call('com.deskconn.account.principal.delete', [publicKey])
   },
 
+  async authorizeShareLogin(session: WampSession, challenge: string) {
+    return session.call('com.deskconn.share.signin.authorize', [challenge])
+  },
+
   async getCliLogin(session: WampSession, userCode: string) {
     return session.call('com.deskconn.account.login.cli.get', [userCode])
   },

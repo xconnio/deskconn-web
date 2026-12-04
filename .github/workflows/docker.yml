@@ -21,7 +21,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           VITE_REGISTRATION_PRIVATE_KEY: ${{ secrets.REGISTRATION_PRIVATE_KEY }}
-        run: make build-docker
+        run: make build-docker build-docker-share
 
       - name: Build and push multi-arch image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -29,4 +29,4 @@ jobs:
           VITE_REGISTRATION_PRIVATE_KEY: ${{ secrets.REGISTRATION_PRIVATE_KEY }}
         run: |
           echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
-          make push-docker
+          make push-docker push-docker-share

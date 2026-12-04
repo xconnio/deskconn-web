@@ -41,10 +41,13 @@ let downloadServiceWorkerReadyPromise: Promise<ServiceWorker | null> | null = nu
 
 export async function ensureDownloadServiceWorker(): Promise<ServiceWorker | null> {
   if (!('serviceWorker' in navigator)) return null
-  if (downloadServiceWorker) return downloadServiceWorker
+  // The worker that controls the page now: after a deploy a new one takes over, and the old one
+  // no longer gets the page's fetches.
+  if (downloadServiceWorker) return navigator.serviceWorker.controller ?? downloadServiceWorker
   if (!downloadServiceWorkerReadyPromise) {
     downloadServiceWorkerReadyPromise = (async () => {
-      await navigator.serviceWorker.register('/sw-download.js', { scope: '/' })
+      // In dev it's served unbundled, with imports: a module worker then (the build inlines them).
+      await navigator.serviceWorker.register('/sw-download.js', { scope: '/', type: import.meta.env.DEV ? 'module' : 'classic' })
       await navigator.serviceWorker.ready
       if (navigator.serviceWorker.controller) {
         downloadServiceWorker = navigator.serviceWorker.controller
