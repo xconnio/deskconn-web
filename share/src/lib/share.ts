@@ -1,9 +1,10 @@
-// Opening a share: a login on the cloud realm to look the share up, then on the machine's realm
-// to download it. A public link's ticket logs in on both; a named user's login key does too.
+// Opening a share: a login on the cloud realm to look the share up, then on the machine's realm,
+// only to connect to the machine directly (WebRTC) and download it over that. A public link's
+// ticket logs in on all three; a named user's login key does too.
 import type { ClientAuthenticator } from '@xconnio/xconn'
 
 import type { Login } from './auth'
-import { CLOUD_REALM, connect, join, keyLogin, ticketLogin, type Session } from './connection'
+import { CLOUD_REALM, connect, connectDirect, join, keyLogin, ticketLogin, type Session } from './connection'
 import { linkKeys } from './shareCrypto'
 import { openShare, ShareError, type OpenShare, type ShareEntry, type ShareProof } from './shareStream'
 
@@ -181,18 +182,24 @@ export class ShareVisit {
   async open(): Promise<ShareDownload> {
     const transport = await connect()
     try {
-      const session = await join(transport, this.info.realm, this.authenticator()).catch(() => {
+      const signaling = await join(transport, this.info.realm, this.authenticator()).catch(() => {
         // Not a password problem: the share stopped since it was looked up, or its sender may no
         // longer share from that computer.
         throw new ShareError('machine_refused')
       })
+      const direct = await connectDirect(signaling, this.info.realm, this.authenticator())
       return new ShareDownload(
-        session,
+        direct,
         this.access.shareId,
         this.contentKey
           ? { contentKey: this.contentKey }
           : { login: (this.access as { login: Login }).login, machinePublicKey: this.info.machine_public_key },
-        transport,
+        {
+          close: async () => {
+            await direct.connection.close().catch(() => {})
+            await transport.close()
+          },
+        },
       )
     } catch (err) {
       await transport.close().catch(() => {})

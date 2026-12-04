@@ -3,9 +3,11 @@ import {
   CBORSerializer,
   CryptoSignAuthenticator,
   TicketAuthenticator,
+  WebRTCConnection,
   WebTransportConnection,
   type ClientAuthenticator,
   type Session,
+  type WebRTCSession,
 } from '@xconnio/xconn'
 
 import { fromBase64url } from './shareCrypto'
@@ -59,3 +61,29 @@ export function join(transport: WebTransportConnection, realm: string, authentic
 export const ticketLogin = (shareId: string, ticket: string) => new TicketAuthenticator(shareId, ticket, {})
 export const keyLogin = (email: string, privateKey: string) => new CryptoSignAuthenticator(email, privateKey, {})
 export const anonymousLogin = (authid: string) => new AnonymousAuthenticator(authid, {})
+
+/**
+ * A session straight to the machine (WebRTC), set up over signaling, a session on its realm through
+ * the router: downloads go over it, never through the router. As the web app's direct mode does,
+ * with the machine's com.deskconn.webrtc.* signaling and Google's STUN server only. Some networks
+ * can't connect directly: then there's no download.
+ */
+export async function connectDirect(
+  signaling: Session,
+  realm: string,
+  authenticator: ClientAuthenticator,
+): Promise<WebRTCSession> {
+  try {
+    return await WebRTCConnection.connect(signaling, realm, {
+      authenticator,
+      serializer: new CBORSerializer(),
+      offerProcedure: 'com.deskconn.webrtc.offer',
+      // Named by who receives them: the machine (answerer) gets ours.
+      localCandidatesTopic: 'com.deskconn.webrtc.answerer.on_candidate',
+      remoteCandidatesTopic: 'com.deskconn.webrtc.offerer.on_candidate',
+      iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
+    })
+  } catch (err) {
+    throw new Error(`no_direct_connection: ${err instanceof Error ? err.message : err}`)
+  }
+}
