@@ -10,6 +10,9 @@ const router = vi.hoisted(() => ({
   answers: {} as Record<string, unknown[]>,
   closed: 0,
   connected: true,
+  // Direct (WebRTC) sessions to machines: over which signaling session, and closed how often.
+  direct: [] as { realm: string; login: string; signaling: unknown }[],
+  directClosed: 0,
 }))
 
 vi.mock('../src/lib/connection', () => ({
@@ -21,6 +24,14 @@ vi.mock('../src/lib/connection', () => ({
   },
   ticketLogin: (id: string, ticket: string) => `ticket ${id} ${ticket}`,
   anonymousLogin: (authid: string) => `anonymous ${authid}`,
+  connectDirect: async (signaling: unknown, realm: string, login: string) => {
+    router.direct.push({ realm, login, signaling })
+    return {
+      direct: true,
+      isConnected: () => router.connected,
+      connection: { close: async () => void router.directClosed++ },
+    }
+  },
   keyLogin: (email: string, key: string) => `key ${email} ${key}`,
   join: async (transport: { connection: number }, realm: string, login: string) => {
     router.joins.push({ realm, login, connection: transport.connection })
@@ -102,7 +113,9 @@ const INFO = { id: 'oKGio6SlpqeoqaqrrK2urw', realm: 'realm-1', machine_public_ke
 const login = { email: 'a@example.com', privateKey: 'ab'.repeat(32), publicKey: 'ef'.repeat(32) }
 
 beforeEach(() => {
-  Object.assign(router, { joins: [], calls: [], refuse: new Set(), answers: {}, closed: 0, connections: 0, connected: true })
+  Object.assign(router, {
+    joins: [], calls: [], refuse: new Set(), answers: {}, closed: 0, connections: 0, connected: true, direct: [], directClosed: 0,
+  })
   opened.with = []
   store.clear()
   tabStore.clear()
@@ -121,11 +134,13 @@ describe('ShareVisit', () => {
 
     const download = await visit.open()
     const ticket = `ticket ${INFO.id} cpgYcwIQ-_HowGvRJhaOkuWyG8YL1JL07WCGAdYgqC0`
-    // The download's session is the first on its connection: only that one carries RPC streams.
+    // The machine's realm is joined through the router only to connect to the machine directly,
+    // with the ticket again: the download goes over that.
     expect(router.joins).toEqual([
       { realm: 'com.deskconn', login: ticket, connection: 1 },
       { realm: 'realm-1', login: ticket, connection: 2 },
     ])
+    expect(router.direct).toEqual([{ realm: 'realm-1', login: ticket, signaling: expect.anything() }])
     // Its streams all go over that session; closing a stream leaves the connection open.
     const [first, second] = await Promise.all([download.open(), download.open()])
     await first.close()
@@ -133,9 +148,11 @@ describe('ShareVisit', () => {
     expect(opened.with).toHaveLength(2)
     const [[sessionA], [sessionB]] = opened.with as unknown[][]
     expect(sessionA).toBe(sessionB)
+    expect(sessionA).toMatchObject({ direct: true })
     expect(router.closed).toBe(1)
-    // Closing the download closes its connection.
+    // Closing the download closes the direct connection, and the router's.
     await download.close()
+    expect(router.directClosed).toBe(1)
     expect(router.closed).toBe(2)
     const [, shareId, proof] = opened.with[0] as [unknown, string, { contentKey: Uint8Array }]
     expect(shareId).toBe(INFO.id)
@@ -253,6 +270,7 @@ describe('messageFor', () => {
     expect(messageFor(new ShareError('io.xconn.error.share_expired'))).toBe('This share has expired.')
     expect(messageFor(new ShareError('wamp.error.not_authorized'))).toMatch(/isn’t for the account/)
     expect(messageFor(new Error('unreachable: Opening handshake failed.'))).toMatch(/Couldn’t reach Deskconn/)
+    expect(messageFor(new Error('no_direct_connection: timeout'))).toMatch(/straight to the sender’s computer/)
     // Unknown errors keep their own words.
     expect(messageFor(new ShareError('read_failed', 'not in the shared folder'))).toBe('not in the shared folder')
     expect(messageFor(new ApplicationError('io.xconn.error.other', { args: ['Something specific'] }))).toBe('Something specific')

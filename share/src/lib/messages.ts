@@ -4,6 +4,9 @@ import { ShareError } from './shareStream'
 
 // What went wrong, as the person downloading should read it. Keyed by the last part of the URI.
 const MESSAGES: Record<string, string> = {
+  // First: its message carries the reason, which may name another key (timeout).
+  no_direct_connection:
+    'Couldn’t connect straight to the sender’s computer: one of your networks blocks direct connections. Try another network, or ask the sender to.',
   share_not_found: 'This link doesn’t lead to a share. It may be mistyped, cut short or deleted.',
   share_revoked: 'The sender has stopped sharing this.',
   share_expired: 'This share has expired.',
