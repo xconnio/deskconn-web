@@ -26,6 +26,20 @@ const previewSize = ref<number | null>(null)
 let visit: ShareVisit | null = null
 // One connection to the machine for the page: previewing, then downloading, is one download.
 const machine = new Machine(() => visit!)
+// Connected to the machine as the page opens: only opening the share's content counts a download.
+const link = ref<'connecting' | 'connected' | 'failed'>('connecting')
+const linkError = ref('')
+
+function connectMachine() {
+  link.value = 'connecting'
+  machine.get().then(
+    () => (link.value = 'connected'),
+    (err) => {
+      linkError.value = messageFor(err)
+      link.value = 'failed'
+    },
+  )
+}
 
 // By its name only: looking at its content would open the connection, which counts a download.
 const canPreview = computed(() => {
@@ -64,6 +78,7 @@ async function load() {
     visit = await ShareVisit.start(props.access)
     info.value = visit.info
     state.value = 'ready'
+    if (!blocked.value) connectMachine()
   } catch (err) {
     if (err instanceof ShareError && err.uri === LOGIN_EXPIRED) return emit('signedOut')
     error.value = messageFor(err)
@@ -82,6 +97,7 @@ async function preview() {
   } catch (err) {
     error.value = messageFor(err)
     await machine.failed()
+    connectMachine()
   }
 }
 
@@ -101,6 +117,7 @@ async function download() {
     error.value = messageFor(err)
     state.value = 'ready'
     await machine.failed()
+    connectMachine()
   }
   // The download was counted, and may have used the share up: look again, quietly.
   const fresh = await ShareVisit.start(props.access).catch(() => null)
@@ -165,7 +182,7 @@ onBeforeUnmount(() => machine.reset())
       <p v-else-if="blocked" class="notice">{{ blocked }}</p>
 
       <template v-else>
-        <p v-if="info.online === false" class="notice">
+        <p v-if="info.online === false && info.content_type === 'folder'" class="notice">
           The sender’s computer is offline. It has to be on and connected for you to download this.
         </p>
         <FolderBrowser
@@ -186,18 +203,26 @@ onBeforeUnmount(() => machine.reset())
           </span>
         </div>
         <p v-else-if="state === 'done'" class="ok">Downloaded. Check your downloads folder.</p>
+        <p v-else-if="link === 'connecting'" class="muted">Connecting to the sender’s computer…</p>
+        <p v-else-if="link === 'connected'" class="ok">
+          Connected to the sender’s computer: ready to {{ info.content_type === 'secret' ? 'reveal' : 'download' }}.
+        </p>
+        <template v-else>
+          <p class="error" role="alert">{{ linkError }}</p>
+          <button type="button" class="wide" @click="connectMachine">Try again</button>
+        </template>
 
         <button
           type="button"
           class="primary"
-          :disabled="state === 'downloading'"
+          :disabled="link !== 'connected' || state === 'downloading'"
           @click="download"
         >
           {{
             info.content_type === 'secret' ? 'Reveal secret' : state === 'done' ? 'Download again' : 'Download'
           }}
         </button>
-        <button v-if="canPreview" type="button" class="wide" @click="preview">Preview</button>
+        <button v-if="canPreview" type="button" class="wide" :disabled="link !== 'connected'" @click="preview">Preview</button>
         <MediaPreview
           v-if="previewSize !== null"
           :machine="machine"
