@@ -6,3 +6,10 @@ services:
     restart: unless-stopped
     env_file:
       - .env.local
+
+  share:
+    container_name: deskconn-share-web
+    image: xconnio/deskconn-share-web:latest
+    ports:
+      - "127.0.0.1:3001:80"
+    restart: unless-stopped
