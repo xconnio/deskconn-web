@@ -1,10 +1,11 @@
-// Opening a share: a login on the cloud realm to look the share up, then on the machine's realm,
-// only to connect to the machine directly (WebRTC) and download it over that. A public link's
-// ticket logs in on all three; a named user's login key does too.
+// Opening a share: a login on the cloud realm to look the share up, then a ticket login on the
+// machine's realm, only to connect to the machine directly (WebRTC) and download it over that. A
+// public link's holder looks it up anonymously with the link's ticket and joins the machine with
+// it; a named user looks it up with their key and joins with the guest ticket share.info gives.
 import type { ClientAuthenticator } from '@xconnio/xconn'
 
-import type { Login } from './auth'
-import { CLOUD_REALM, connect, connectDirect, join, keyLogin, ticketLogin, type Session } from './connection'
+import { LOGIN_AUTHID, type Login } from './auth'
+import { CLOUD_REALM, anonymousLogin, connect, connectDirect, join, keyLogin, ticketLogin, type Session } from './connection'
 import { linkKeys } from './shareCrypto'
 import { openShare, ShareError, type OpenShare, type ShareEntry, type ShareProof } from './shareStream'
 
@@ -18,7 +19,9 @@ export interface ShareInfo {
   sender_email: string
   realm: string
   machine_public_key: string
-  online: boolean | null
+  // A named user's login to the machine's realm, valid for 10 minutes.
+  guest_authid: string | null
+  guest_ticket: string | null
   link: string | null
   not_before: string | null
   not_after: string
@@ -28,6 +31,9 @@ export interface ShareInfo {
 
 /** The router refused the saved login key: sign in again. */
 export const LOGIN_EXPIRED = 'login_expired'
+
+// Looked up again before joining the machine once its guest ticket is this old.
+const GUEST_TICKET_REFRESH_MS = 5 * 60 * 1000
 
 export type Access = { shareId: string; secret: Uint8Array } | { shareId: string; login: Login }
 
@@ -146,48 +152,51 @@ export class Machine {
  * first session on a WebTransport connection carries RPC streams, and the download needs them.
  */
 export class ShareVisit {
+  private lookedUp = Date.now()
+
   private constructor(
     private readonly access: Access,
-    private readonly authenticator: () => ClientAuthenticator,
+    private readonly ticket: string | null,
     private readonly contentKey: Uint8Array | null,
-    readonly info: ShareInfo,
+    public info: ShareInfo,
   ) {}
 
   static async start(access: Access): Promise<ShareVisit> {
-    let contentKey: Uint8Array | null = null
-    let authenticator: () => ClientAuthenticator
     if ('secret' in access) {
       const keys = await linkKeys(access.secret)
-      contentKey = keys.contentKey
-      authenticator = () => ticketLogin(access.shareId, keys.ticket)
-    } else {
-      authenticator = () => keyLogin(access.login.email, access.login.privateKey)
+      return new ShareVisit(access, keys.ticket, keys.contentKey, await lookUp(access, keys.ticket))
     }
+    return new ShareVisit(access, null, null, await lookUp(access, null))
+  }
 
-    const transport = await connect()
-    try {
-      const cloud = await join(transport, CLOUD_REALM, authenticator()).catch(() => {
-        // Reached the router but refused: a ticket whose link is wrong or whose share is gone,
-        // or a login key that expired or was removed.
-        throw new ShareError('secret' in access ? 'io.xconn.error.share_not_found' : LOGIN_EXPIRED)
-      })
-      const result = await cloud.call('com.deskconn.share.info').args(access.shareId).send()
-      return new ShareVisit(access, authenticator, contentKey, result.args[0] as ShareInfo)
-    } finally {
-      await transport.close().catch(() => {})
+  /** The machine realm's login: the link's ticket, or a named user's guest ticket. */
+  private async machineLogin(): Promise<() => ClientAuthenticator> {
+    if (this.ticket !== null) {
+      const ticket = this.ticket
+      return () => ticketLogin(this.access.shareId, ticket)
     }
+    if (Date.now() - this.lookedUp > GUEST_TICKET_REFRESH_MS) {
+      this.info = await lookUp(this.access, null)
+      this.lookedUp = Date.now()
+    }
+    const { guest_authid, guest_ticket } = this.info
+    if (!guest_authid || !guest_ticket) throw new ShareError('io.xconn.error.share_not_found')
+    return () => ticketLogin(guest_authid, guest_ticket)
   }
 
   /** Connects to the machine. The download is counted once a file's bytes (or the secret) are sent. */
   async open(): Promise<ShareDownload> {
+    const login = await this.machineLogin()
     const transport = await connect()
     try {
-      const signaling = await join(transport, this.info.realm, this.authenticator()).catch(() => {
-        // Not a password problem: the share stopped since it was looked up, or its sender may no
-        // longer share from that computer.
+      const signaling = await join(transport, this.info.realm, login()).catch((err) => {
+        // The router serves the machine's realm only while the machine is connected.
+        if (String(err).includes('resource_offline')) throw new ShareError('machine_offline')
+        // Otherwise the share stopped since it was looked up, or its sender may no longer share
+        // from that computer.
         throw new ShareError('machine_refused')
       })
-      const direct = await connectDirect(signaling, this.info.realm, this.authenticator())
+      const direct = await connectDirect(signaling, this.info.realm, login())
       return new ShareDownload(
         direct,
         this.access.shareId,
@@ -205,6 +214,27 @@ export class ShareVisit {
       await transport.close().catch(() => {})
       throw err
     }
+  }
+}
+
+/** share.info: anonymously with a public link's ticket, or with a named user's key. */
+async function lookUp(access: Access, ticket: string | null): Promise<ShareInfo> {
+  const transport = await connect()
+  try {
+    const login =
+      'login' in access ? keyLogin(access.login.email, access.login.privateKey) : anonymousLogin(LOGIN_AUTHID)
+    const cloud = await join(transport, CLOUD_REALM, login).catch((err) => {
+      // Reached the router but refused: a login key that expired or was removed.
+      throw 'login' in access ? new ShareError(LOGIN_EXPIRED) : err
+    })
+    const result = await cloud
+      .call('com.deskconn.share.info')
+      .args(access.shareId)
+      .kwargs(ticket ? { ticket } : {})
+      .send()
+    return result.args[0] as ShareInfo
+  } finally {
+    await transport.close().catch(() => {})
   }
 }
 

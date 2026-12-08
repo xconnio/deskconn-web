@@ -1,6 +1,7 @@
 import { ClientConfig, CBORSerializer, type ClientAuthenticator } from '@/services/xconn'
 
 import { wampService, type WampSession } from './wamp'
+import type { Desktop, DesktopInvite, DesktopUserAccess, ReceivedInvite } from '../types'
 import { REGISTRATION_AUTHID, REGISTRATION_PRIVATE_KEY, WAMP_REALM } from '../config'
 
 export const authService = {
@@ -9,7 +10,7 @@ export const authService = {
     const s = await this.getRegistrarSession()
 
     try {
-      const result = await s.call('com.deskconn.account.create', [
+      const result = await s.call('io.xconn.iam.account.create', [
         form.username,
         form.name,
         form.password,
@@ -34,7 +35,7 @@ export const authService = {
     }
 
     try {
-      const result = await s.call('com.deskconn.account.verify', [username, code, publicKey])
+      const result = await s.call('io.xconn.iam.account.verify', [username, code, publicKey])
       return result
     } catch (err) {
       throw err
@@ -51,14 +52,14 @@ export const authService = {
     if (!s) {
       s = await this.getRegistrarSession()
     }
-    const result = await s.call('com.deskconn.account.otp.resend', [username])
+    const result = await s.call('io.xconn.iam.account.otp.resend', [username])
     return { result, session: s }
   },
 
   async requestLoginOtp(email: string, password: string) {
     const s = await wampService.connectWithCRA(email, password)
     try {
-      const result = await s.call('com.deskconn.account.login', [email])
+      const result = await s.call('io.xconn.iam.account.login', [email])
       return { result, session: s }
     } catch (err) {
       await s.leave().catch(console.error)
@@ -77,11 +78,11 @@ export const authService = {
     if (!s) {
       s = await wampService.connectWithCRA(email, password)
     }
-    return s.call('com.deskconn.account.login.verify', [email, code, publicKey])
+    return s.call('io.xconn.iam.account.login.verify', [email, code, publicKey])
   },
 
   async deletePrincipal(session: WampSession, publicKey: string) {
-    return session.call('com.deskconn.account.principal.delete', [publicKey])
+    return session.call('io.xconn.iam.principal.delete', [], { public_key: publicKey })
   },
 
   async authorizeShareLogin(session: WampSession, challenge: string) {
@@ -100,14 +101,18 @@ export const authService = {
     return session.call('com.deskconn.account.login.cli.deny', [userCode])
   },
 
+  async listPrincipals(session: WampSession): Promise<{ public_key: string; expires_at: number | null }[]> {
+    return (await session.call('io.xconn.iam.principal.list')).args[0] ?? []
+  },
+
   async rotatePrincipal(session: WampSession, oldPublicKey: string, newPublicKey: string) {
-    return session.call('com.deskconn.account.principal.rotate', [oldPublicKey, newPublicKey])
+    return session.call('io.xconn.iam.principal.rotate', [oldPublicKey, newPublicKey])
   },
 
   async forgotPassword(email: string) {
     const s = await this.getRegistrarSession()
     try {
-      const result = await s.call('com.deskconn.account.password.forget', [email])
+      const result = await s.call('io.xconn.iam.account.password.forget', [email])
       return { result, session: s }
     } catch (err) {
       // Close session if it was just for this call?
@@ -125,19 +130,13 @@ export const authService = {
     }
     const args = [email, password, otp]
 
-    const result = await s.call('com.deskconn.account.password.reset', args)
+    const result = await s.call('io.xconn.iam.account.password.reset', args)
     return { result, session: s }
-  },
-
-  async registerDevice(session: WampSession, deviceID: string, publicKey: string) {
-    return session.call('com.deskconn.device.create', [deviceID, publicKey], {
-      name: 'Browser Interface',
-    })
   },
 
   async autoLogin(authId: string, privateKey: string) {
     const s = await wampService.connectWithCryptosign(authId, privateKey, WAMP_REALM)
-    const result = await s.call('com.deskconn.account.get')
+    const result = await s.call('io.xconn.iam.account.get')
     return { session: s, result }
   },
 
@@ -146,55 +145,53 @@ export const authService = {
     if (password) {
       kwargs.password = password
     }
-    return await session.call('com.deskconn.account.update', [], kwargs)
+    return await session.call('io.xconn.iam.account.update', [], kwargs)
   },
-  async listDesktops(session: WampSession) {
-    return session.call('com.deskconn.desktop.list')
-  },
-
-  // Takes the machine off the account: authid is the machine's ID with the account service.
-  async detachDesktop(session: WampSession, authid: string) {
-    return session.call('com.deskconn.desktop.detach', [authid])
+  // The list procedures answer with one list, as args[0].
+  async listDesktops(session: WampSession): Promise<Desktop[]> {
+    return (await session.call('io.xconn.iam.resource.list')).args[0] ?? []
   },
 
-  async listDesktopUserAccesses(session: WampSession, desktopId: string) {
-    return session.call('com.deskconn.desktop.access.user.list', [desktopId])
+  // Takes the machine off the account and drops its realm: desktopId is its resource ID.
+  async detachDesktop(session: WampSession, desktopId: string) {
+    return session.call('io.xconn.iam.resource.delete', [desktopId])
   },
 
-  async setUserAccess(session: WampSession, desktopId: string, userId: string, role: string) {
-    return session.call('com.deskconn.desktop.access.user.set', [desktopId, userId, role])
+  async listDesktopUserAccesses(session: WampSession, desktopId: string): Promise<DesktopUserAccess[]> {
+    return (await session.call('io.xconn.iam.resource.access.list', [desktopId])).args[0] ?? []
   },
 
-  async revokeUserAccess(session: WampSession, accessId: string) {
-    return session.call('com.deskconn.desktop.access.user.revoke', [accessId])
+  // Also changes an existing access's role.
+  async setUserAccess(session: WampSession, desktopId: string, email: string, role: string) {
+    return session.call('io.xconn.iam.resource.access.set', [desktopId, email, role])
   },
 
-  async updateUserAccessRole(session: WampSession, accessId: string, role: string) {
-    return session.call('com.deskconn.desktop.access.user.update', [accessId, role])
+  async revokeUserAccess(session: WampSession, desktopId: string, email: string) {
+    return session.call('io.xconn.iam.resource.access.revoke', [desktopId, email])
   },
 
   async inviteUserToDesktop(session: WampSession, desktopId: string, email: string, role: string) {
-    return session.call('com.deskconn.desktop.invitation.user.create', [desktopId, email, role])
+    return session.call('io.xconn.iam.resource.invite.create', [desktopId, email, role])
   },
 
-  async listDesktopInvitesInbox(session: WampSession) {
-    return session.call('com.deskconn.desktop.invitation.inbox.list')
+  async listDesktopInvitesInbox(session: WampSession): Promise<ReceivedInvite[]> {
+    return (await session.call('io.xconn.iam.resource.invite.received')).args[0] ?? []
   },
 
-  async listDesktopInvitesOutbox(session: WampSession) {
-    return session.call('com.deskconn.desktop.invitation.outbox.list')
+  async listDesktopInvitesOutbox(session: WampSession): Promise<DesktopInvite[]> {
+    return (await session.call('io.xconn.iam.resource.invite.sent')).args[0] ?? []
   },
 
   async cancelDesktopInvite(session: WampSession, invitationId: string) {
-    return session.call('com.deskconn.desktop.invitation.user.cancel', [invitationId])
+    return session.call('io.xconn.iam.resource.invite.cancel', [invitationId])
   },
 
-  async getMyDesktopAccess(session: WampSession, desktopId: string) {
-    return session.call('com.deskconn.desktop.access.user.me', [desktopId])
+  async getMyDesktopAccess(session: WampSession, desktopId: string): Promise<DesktopUserAccess> {
+    return (await session.call('io.xconn.iam.resource.access.get', [desktopId])).args[0]
   },
 
-  async respondToDesktopInvite(session: WampSession, invitationId: string, status: 'accepted' | 'rejected') {
-    return session.call('com.deskconn.desktop.invitation.respond', [invitationId, status])
+  async respondToDesktopInvite(session: WampSession, invitationId: string, accept: boolean) {
+    return session.call('io.xconn.iam.resource.invite.respond', [invitationId, accept])
   },
 
   async shellDesktop(authId: string, privateKey: string, realm: string) {

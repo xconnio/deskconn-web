@@ -3,7 +3,7 @@ import { ref, watch, computed } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useMachinesStore } from '../stores/machines'
 import { authService } from '../services/authService'
-import type { DesktopInvite } from '../types'
+import type { ReceivedInvite } from '../types'
 import MachineAccessView from './MachineAccessView.vue'
 
 const authStore = useAuthStore()
@@ -18,7 +18,7 @@ function openMachineAccess(id: string) {
 }
 
 // --- Desktop Invitations ---
-const invitations = ref<DesktopInvite[]>([])
+const invitations = ref<ReceivedInvite[]>([])
 const isLoadingInvitations = ref(false)
 const respondingId = ref<string | null>(null)
 const respondError = ref('')
@@ -43,8 +43,7 @@ const fetchInvitations = async () => {
   isLoadingInvitations.value = true
   respondError.value = ''
   try {
-    const result = await authService.listDesktopInvitesInbox(authStore.session)
-    invitations.value = result.args as DesktopInvite[]
+    invitations.value = await authService.listDesktopInvitesInbox(authStore.session)
   } catch (err) {
     console.error('Failed to fetch desktop invitations', err)
   } finally {
@@ -63,12 +62,12 @@ watch(
 )
 
 // --- Respond to desktop invite ---
-const handleRespond = async (invite: DesktopInvite, status: 'accepted' | 'rejected') => {
+const handleRespond = async (invite: ReceivedInvite, status: 'accepted' | 'rejected') => {
   if (!authStore.session) return
   respondingId.value = invite.id
   respondError.value = ''
   try {
-    await authService.respondToDesktopInvite(authStore.session, invite.id, status)
+    await authService.respondToDesktopInvite(authStore.session, invite.id, status === 'accepted')
     invitations.value = invitations.value.filter((i) => i.id !== invite.id)
     if (status === 'accepted') {
       await machinesStore.fetchMachines(authStore.session, true)
@@ -168,7 +167,7 @@ const handleRespond = async (invite: DesktopInvite, status: 'accepted' | 'reject
                       <i class="bi bi-pc-display fs-5 text-primary"></i>
                     </div>
                     <div class="min-w-0">
-                      <div class="fw-semibold text-dark text-truncate">{{ invite.desktop?.name ?? 'A machine' }}</div>
+                      <div class="fw-semibold text-dark text-truncate">{{ invite.resource_name ?? 'A machine' }}</div>
                       <div class="text-muted small">
                         Machine · <span class="text-capitalize">{{ invite.role }}</span> access
                       </div>

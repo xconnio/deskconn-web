@@ -21,6 +21,8 @@ const machine = computed(() => machinesStore.desktops.find((d) => d.id === machi
 
 // --- My access (to determine admin/owner status) ---
 const myAccess = ref<DesktopUserAccess | null>(null)
+// Only the owner changes roles and removes people; admins invite.
+const isOwner = computed(() => myAccess.value?.role === 'owner')
 const isAdminOrOwner = computed(() =>
   myAccess.value?.role === 'owner' || myAccess.value?.role === 'admin',
 )
@@ -52,8 +54,7 @@ const fetchAll = async () => {
 const fetchMyAccess = async () => {
   if (!authStore.session) return
   try {
-    const result = await authService.getMyDesktopAccess(authStore.session, machineId)
-    myAccess.value = result.args[0] as DesktopUserAccess
+    myAccess.value = await authService.getMyDesktopAccess(authStore.session, machineId)
   } catch {
     myAccess.value = null
   }
@@ -63,10 +64,8 @@ const fetchPendingInvites = async () => {
   if (!authStore.session) return
   isLoadingInvites.value = true
   try {
-    const result = await authService.listDesktopInvitesOutbox(authStore.session)
-    pendingInvites.value = (result.args as DesktopInvite[]).filter(
-      (inv) => inv.desktop_id === machineId,
-    )
+    const invites = await authService.listDesktopInvitesOutbox(authStore.session)
+    pendingInvites.value = invites.filter((inv) => inv.resource_id === machineId)
   } catch (err) {
     console.error('Failed to fetch pending invites', err)
   } finally {
@@ -78,8 +77,7 @@ const fetchUserAccesses = async () => {
   if (!authStore.session) return
   isLoadingUsers.value = true
   try {
-    const result = await authService.listDesktopUserAccesses(authStore.session, machineId)
-    userAccesses.value = result.args as DesktopUserAccess[]
+    userAccesses.value = await authService.listDesktopUserAccesses(authStore.session, machineId)
   } catch (err) {
     console.error('Failed to fetch user accesses', err)
   } finally {
@@ -102,9 +100,9 @@ watch(isAdminOrOwner, (adminOrOwner) => {
 // --- Role update handlers ---
 const handleUserRoleChange = async (access: DesktopUserAccess, newRole: string) => {
   if (!authStore.session || newRole === access.role) return
-  updatingUserId.value = access.id
+  updatingUserId.value = access.account_id
   try {
-    await authService.updateUserAccessRole(authStore.session, access.id, newRole)
+    await authService.setUserAccess(authStore.session, machineId, access.email!, newRole)
     access.role = newRole as DesktopUserAccess['role']
   } catch (err) {
     console.error('Failed to update user role', err)
@@ -117,10 +115,10 @@ const handleUserRoleChange = async (access: DesktopUserAccess, newRole: string) 
 // --- Revoke access ---
 const handleRevokeUser = async (access: DesktopUserAccess) => {
   if (!authStore.session) return
-  revokingUserId.value = access.id
+  revokingUserId.value = access.account_id
   try {
-    await authService.revokeUserAccess(authStore.session, access.id)
-    userAccesses.value = userAccesses.value.filter((a) => a.id !== access.id)
+    await authService.revokeUserAccess(authStore.session, machineId, access.email!)
+    userAccesses.value = userAccesses.value.filter((a) => a.account_id !== access.account_id)
   } catch (err) {
     console.error('Failed to revoke user access', err)
   } finally {
@@ -195,15 +193,15 @@ const handleCancelInvite = async (inviteId: string) => {
 }
 
 const avatarInitial = (user?: { name?: string; email?: string }) => {
-  return user?.name?.charAt(0)?.toUpperCase() ?? user?.email?.charAt(0)?.toUpperCase() ?? '?'
+  return user?.name?.charAt(0)?.toUpperCase() || user?.email?.charAt(0)?.toUpperCase() || '?'
 }
 
 const userDisplayName = (access: DesktopUserAccess) => {
-  return access.user?.name ?? access.user?.email ?? access.user_id
+  return access.name || access.email || access.account_id
 }
 
 const userSubtitle = (access: DesktopUserAccess) => {
-  if (access.user?.name && access.user?.email) return access.user.email
+  if (access.name && access.email) return access.email
   return null
 }
 </script>
@@ -263,13 +261,13 @@ const userSubtitle = (access: DesktopUserAccess) => {
             <ul v-else class="list-group list-group-flush rounded-3">
               <li
                 v-for="access in userAccesses"
-                :key="access.id"
+                :key="access.account_id"
                 class="list-group-item border-0 collaborator-row px-3 py-2"
               >
                 <div class="d-flex align-items-center gap-3">
                   <!-- Avatar -->
                   <div class="avatar-circle avatar-circle-sm" :class="access.role === 'owner' ? 'avatar-owner' : 'avatar-member'">
-                    {{ avatarInitial(access.user) }}
+                    {{ avatarInitial(access) }}
                   </div>
 
                   <!-- Name + email -->
@@ -282,15 +280,15 @@ const userSubtitle = (access: DesktopUserAccess) => {
 
                   <!-- Role + remove -->
                   <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                    <div v-if="updatingUserId === access.id || revokingUserId === access.id" class="spinner-border spinner-border-sm text-primary"></div>
+                    <div v-if="updatingUserId === access.account_id || revokingUserId === access.account_id" class="spinner-border spinner-border-sm text-primary"></div>
                     <span v-if="access.role === 'owner'" class="badge bg-dark rounded-pill px-2 py-1">
                       Owner
                     </span>
-                    <template v-else-if="isAdminOrOwner">
+                    <template v-else-if="isOwner">
                       <select
                         class="form-select form-select-sm role-select role-select-sm"
                         :value="access.role"
-                        :disabled="updatingUserId === access.id || revokingUserId === access.id"
+                        :disabled="updatingUserId === access.account_id || revokingUserId === access.account_id"
                         @change="handleUserRoleChange(access, ($event.target as HTMLSelectElement).value)"
                       >
                         <option value="admin">Admin</option>
@@ -298,7 +296,7 @@ const userSubtitle = (access: DesktopUserAccess) => {
                       </select>
                       <button
                         class="btn btn-sm btn-outline-danger rounded-pill px-2"
-                        :disabled="revokingUserId === access.id"
+                        :disabled="revokingUserId === access.account_id"
                         title="Remove collaborator"
                         @click="handleRevokeUser(access)"
                       >
@@ -337,10 +335,10 @@ const userSubtitle = (access: DesktopUserAccess) => {
               >
                 <div class="d-flex align-items-center gap-3">
                   <div class="avatar-circle avatar-circle-sm avatar-member">
-                    {{ invite.invitee_user?.name?.charAt(0)?.toUpperCase() ?? invite.invitee_user?.email?.charAt(0)?.toUpperCase() ?? '?' }}
+                    {{ avatarInitial(invite) }}
                   </div>
                   <div class="flex-grow-1 min-w-0">
-                    <div class="fw-semibold text-truncate">{{ invite.invitee_user?.name ?? invite.invitee_user?.email ?? 'Unknown' }}</div>
+                    <div class="fw-semibold text-truncate">{{ invite.email }}</div>
                     <div class="text-muted small">
                       Invited as <span class="badge bg-light text-dark border ms-1 text-capitalize">{{ invite.role }}</span>
                     </div>

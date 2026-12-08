@@ -12,6 +12,7 @@ export interface Device {
     icon: string
 }
 
+// A machine, as io.xconn.iam.resource.list gives it.
 export interface Desktop {
   id: string
   name: string
@@ -19,29 +20,35 @@ export interface Desktop {
   // The machine's ID with the account service; absent in standalone mode.
   authid?: string
   icon: string
-  user_id?: string
   role?: string
 }
 
 export interface DesktopUserAccess {
-  id: string
-  desktop_id: string
-  user_id: string
+  resource_id: string
+  account_id: string
   role: 'owner' | 'admin' | 'member'
-  created_at: string
-  user?: User
+  // Milliseconds since the epoch, as are the invitations' times.
+  created_at: number
+  // Only in access.list.
+  email?: string
+  name?: string
 }
 
+// An invitation this account sent.
 export interface DesktopInvite {
   id: string
-  desktop_id: string
+  resource_id: string
+  email: string
   role: 'admin' | 'member'
-  status: 'pending' | 'accepted' | 'rejected' | 'expired'
-  expires_at: string
-  created_at: string
-  invitee_user_id?: string
-  desktop?: { id: string; name: string }
-  invitee_user?: User
+  created_at: number
+  expires_at: number
+  resource_name?: string
+}
+
+// An invitation to this account.
+export interface ReceivedInvite extends DesktopInvite {
+  inviter_email?: string
+  inviter_name?: string
 }
 
 export interface FileEntry {

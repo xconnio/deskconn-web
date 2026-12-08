@@ -19,7 +19,7 @@ export const useMachinesStore = defineStore('machines', () => {
 
     try {
       const result = await authService.listDesktops(session)
-      desktops.value = result.args.map((desktop: Desktop) => ({
+      desktops.value = result.map((desktop) => ({
         ...desktop,
         icon: '🖥️',
       }))

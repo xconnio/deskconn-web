@@ -72,7 +72,7 @@ async function detachMachine(desktop: DesktopCard) {
   pendingDetach.value = null
   if (!authStore.session || !desktop.authid) return
   try {
-    await authService.detachDesktop(authStore.session, desktop.authid)
+    await authService.detachDesktop(authStore.session, desktop.id)
   } catch (err) {
     console.error('Failed to detach machine', err)
     pendingDetach.value = { desktop, failed: true }
