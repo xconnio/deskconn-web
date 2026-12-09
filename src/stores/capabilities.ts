@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 
 import { useSessionCacheStore } from '@/stores/sessionCache'
 import { formatDesktopError } from '@/utils/desktopError'
+import { encryptedCall } from '@/utils/encryptedCall'
 
 const PROCEDURE_LIST = 'com.deskconn.capabilities.list'
 const PROCEDURE_SET = 'com.deskconn.admin.capabilities.set'
@@ -30,8 +31,8 @@ export const useCapabilitiesStore = defineStore('capabilities', () => {
     const session = await sessionCacheStore.acquire(realm)
     if (!session) return
     try {
-      const result = await session.call(PROCEDURE_LIST)
-      byRealm.value[realm] = (result.args?.[0] as Capability[]) ?? []
+      byRealm.value[realm] =
+        (await encryptedCall<Capability[]>(session, realm, PROCEDURE_LIST)) ?? []
     } catch {
       // Older deskconnd without capabilities: every app stays available.
       delete byRealm.value[realm]
@@ -43,8 +44,8 @@ export const useCapabilitiesStore = defineStore('capabilities', () => {
     const session = await sessionCacheStore.acquire(realm)
     if (!session) throw new Error('Desktop is offline.')
     try {
-      const result = await session.call(PROCEDURE_SET, [id, enabled])
-      byRealm.value[realm] = (result.args?.[0] as Capability[]) ?? []
+      byRealm.value[realm] =
+        (await encryptedCall<Capability[]>(session, realm, PROCEDURE_SET, { id, enabled })) ?? []
     } catch (err) {
       throw new Error(formatDesktopError(err))
     }
