@@ -14,7 +14,12 @@ import SignIn from './views/SignIn.vue'
 //   /           what's been shared with the signed-in user
 //   /signin     back from signing in through the web app (SignIn.vue)
 const signingIn = location.pathname === SIGN_IN_PATH
-const token = signingIn ? null : parseToken(location.hash.slice(1))
+// A public link's token is taken out of the address bar once read, so it isn't left in the tab's
+// URL (open-tab sync, screenshots, copy). The entry's state keeps it for a reload or back/forward.
+// The visit the browser recorded on opening the link still has it: nothing a page can do removes that.
+const linkToken: string = signingIn ? '' : location.hash.slice(1) || history.state?.shareLink || ''
+const token = parseToken(linkToken)
+if (token && location.hash) history.replaceState({ shareLink: linkToken }, '', location.pathname)
 // A public link pasted into this tab changes only the hash, which doesn't load the page again.
 window.addEventListener('hashchange', () => location.reload())
 const named = /^\/s\/([A-Za-z0-9_-]{22})\/?$/.exec(location.pathname)?.[1] ?? null
