@@ -19,4 +19,10 @@ installLongPressContextMenu()
 // Machine wallpaper images cached by older versions; safe to drop once browsers have updated.
 indexedDB.deleteDatabase('deskconn-wallpaper')
 
-router.isReady().then(() => app.mount('#app'))
+// No page may run inside another site's frame, so none can trick a click (share sign-in, CLI
+// approval). GitHub Pages can't send frame-ancestors, and a <meta> one is ignored: refuse here.
+if (window.top !== window.self) {
+  document.body.textContent = 'Deskconn cannot be opened inside another page.'
+} else {
+  router.isReady().then(() => app.mount('#app'))
+}
