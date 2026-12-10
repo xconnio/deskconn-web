@@ -7,10 +7,32 @@ import { useAuthStore } from './auth'
 import { useSessionEncryptionStore } from './sessionEncryption'
 
 const DIRECT_TIMEOUT_MS = 10_000
+const REUPGRADE_DELAYS_MS = [1_000, 5_000, 15_000]
+const PROBE_TIMEOUT_MS = 3_000
 
 // Realm -> the session currently upgraded to direct. Keyed to the session (not
 // just the realm) so an old session dropping can't clear a newer one's flag.
 const directSessions = shallowRef(new Map<string, Session>())
+
+// A network change kills both paths, but each notices on its own schedule: routed's
+// WebTransport at once, direct only after ICE gives up (~45s in Chrome). One short
+// call tells whether the remaining path still reaches the desktop. deskconnd always
+// answers ping, so any error means it doesn't: over routed, typically the router's
+// no_such_procedure for a desktop that is asleep or offline.
+async function reachable(session: Session): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('probe timeout')), PROBE_TIMEOUT_MS)
+  })
+  try {
+    await Promise.race([session.call('com.deskconn.ping'), timeout])
+    return true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 function setDirect(realm: string, session: Session, on: boolean) {
   const has = directSessions.value.get(realm) === session
@@ -131,12 +153,11 @@ export const useSessionCacheStore = defineStore('sessionCache', () => {
 // that same session in the background and swapped in once it's up. Callers
 // keep this one stable object, so the upgrade is invisible to them. The
 // routed session stays open after the swap: it carries the WebRTC signaling
-// and any WebTransport streams opened before the upgrade.
-// ponytail: no fallback to routed if direct later drops — the whole session
-// disconnects and the next acquire() starts over (routed, then direct again).
+// and any WebTransport streams opened before the upgrade. If direct later
+// drops (e.g. a network change), calls fall back to routed and direct is
+// negotiated again.
 function upgradable(realm: string, routed: Session): Session {
   let current = routed
-  let direct: Session | null = null
   let closed = false
   let inflight = 0
   const callbacks: Array<(reason: string) => Promise<void>> = []
@@ -145,7 +166,7 @@ function upgradable(realm: string, routed: Session): Session {
     if (closed) return
     closed = true
     setDirect(realm, session, false)
-    for (const s of [routed, direct]) if (s?.isConnected()) s.leave().catch(() => {})
+    for (const s of new Set([routed, current])) if (s.isConnected()) s.leave().catch(() => {})
     for (const cb of callbacks) await cb(reason).catch(() => {})
   }
 
@@ -184,9 +205,11 @@ function upgradable(realm: string, routed: Session): Session {
 
   routed.onDisconnect(async (reason) => {
     if (current === routed) await drop(reason)
+    else if (!closed && !(await reachable(current))) await drop(reason)
   })
 
-  void (async () => {
+  // Resolves true once calls run over direct.
+  async function upgrade(): Promise<boolean> {
     const authStore = useAuthStore()
     const encryption = useSessionEncryptionStore()
     const attempt = authStore.shellWebRTC(realm, routed)
@@ -194,41 +217,65 @@ function upgradable(realm: string, routed: Session): Session {
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error('WebRTC connection timeout')), DIRECT_TIMEOUT_MS)
     })
+    let direct: Session
     let webrtc: WebRTCSession
     try {
       const result = await Promise.race([attempt, timeout])
-      if (!result) return
+      if (!result) return false
       ;[direct, webrtc] = result as [Session, WebRTCSession]
     } catch {
       // Timed out or failed: stay routed, and close a late direct session if it shows up.
       attempt.then((r) => { if (r) r[0].leave().catch(() => {}) }).catch(() => {})
-      return
+      return false
     } finally {
       clearTimeout(timer)
     }
 
-    const upgraded = direct
     try {
       // Fails on deskconnd builds without key exchange — nothing to re-key then.
-      const keys = await encryption.exchange(upgraded).catch(() => null)
+      const keys = await encryption.exchange(direct).catch(() => null)
       // Swap only while nothing is in flight on routed: an encrypted call or
       // key exchange straddling the swap would decrypt with the wrong keys.
       while (!closed && (inflight > 0 || encryption.isExchanging(realm))) {
         await new Promise((r) => setTimeout(r, 50))
       }
-      if (closed || !upgraded.isConnected()) throw new Error('session closed during upgrade')
+      if (closed || !direct.isConnected()) throw new Error('session closed during upgrade')
 
+      // deskconnd keeps routed's keys while routed is open: kept to switch back to.
+      const routedKeys = encryption.keys(realm)
       if (keys) encryption.adopt(realm, keys)
       else encryption.invalidate(realm)
       registerWebRTCSession(session, webrtc)
-      current = upgraded
-      upgraded.onDisconnect(drop)
+      current = direct
+      direct.onDisconnect(async (reason) => {
+        if (closed || current !== direct) return
+        current = routed
+        setDirect(realm, session, false)
+        if (!routed.isConnected()) return drop(reason)
+        if (routedKeys) encryption.adopt(realm, routedKeys)
+        else encryption.invalidate(realm)
+        if (!(await reachable(routed))) return drop(reason)
+        void reupgrade()
+      })
       setDirect(realm, session, true)
+      return true
     } catch {
-      direct = null
-      upgraded.leave().catch(() => {})
+      direct.leave().catch(() => {})
+      return false
     }
-  })()
+  }
+
+  // Direct just dropped, likely on a network change: give the new network a
+  // moment, then a few spaced-out attempts before settling on routed.
+  async function reupgrade() {
+    for (const delay of REUPGRADE_DELAYS_MS) {
+      await new Promise((r) => setTimeout(r, delay))
+      if (closed || current !== routed || !routed.isConnected()) return
+      if (await upgrade()) return
+    }
+  }
+
+  void upgrade()
 
   return session
 }

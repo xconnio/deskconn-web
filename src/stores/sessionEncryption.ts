@@ -81,5 +81,11 @@ export const useSessionEncryptionStore = defineStore('sessionEncryption', () => 
     return pending.has(realm)
   }
 
-  return { getOrExchange, invalidate, exchange, adopt, isExchanging }
+  // A copy of the realm's deskconnd keys, unaffected by a later adopt().
+  function keys(realm: string): EncryptionKeys | undefined {
+    const existing = cache.get(realm)
+    return existing && { ...existing }
+  }
+
+  return { getOrExchange, invalidate, exchange, adopt, isExchanging, keys }
 })
