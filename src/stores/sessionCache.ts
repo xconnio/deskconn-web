@@ -57,11 +57,33 @@ export const useSessionCacheStore = defineStore('sessionCache', () => {
   // can blur immediately instead of waiting on the slower session-level signal.
   const unreachableRealms = ref(new Set<string>())
 
-  function reportUnreachable(realm: string) {
+  // When each realm's machine was last found gone: streams to it may not notice for a
+  // long while (a direct path only gives up after ~45s), so terminals reattach on this.
+  const lostAt = ref<Record<string, number>>({})
+
+  function reportLost(realm: string) {
+    lostAt.value = { ...lostAt.value, [realm]: Date.now() }
+  }
+
+  // session, if given, is the one a call failed on: one already replaced says nothing
+  // about the realm's current session, which another panel may just have reconnected.
+  function reportUnreachable(realm: string, session?: Session | null) {
+    if (session && cache.get(realm) !== session) return
+    reportLost(realm)
     if (!unreachableRealms.value.has(realm)) {
       unreachableRealms.value = new Set(unreachableRealms.value).add(realm)
     }
     invalidate(realm)
+  }
+
+  // When something last reached each realm's machine again (a desktop's check, a
+  // terminal reattaching): whoever is still waiting for it to be back, the desktop's
+  // offline overlay or another terminal, goes on at once instead of at its next retry.
+  const reachedAt = ref<Record<string, number>>({})
+
+  function reportReachable(realm: string) {
+    clearUnreachable(realm)
+    reachedAt.value = { ...reachedAt.value, [realm]: Date.now() }
   }
 
   function clearUnreachable(realm: string) {
@@ -88,8 +110,12 @@ export const useSessionCacheStore = defineStore('sessionCache', () => {
       const session = upgradable(realm, routed as Session)
       cache.set(realm, session)
 
+      // Only a loss while it's still the realm's session: one already replaced, or one
+      // invalidate() threw away on purpose, says nothing about the current one.
       session.onDisconnect(async () => {
-        if (cache.get(realm) === session) cache.delete(realm)
+        if (cache.get(realm) !== session) return
+        cache.delete(realm)
+        reportLost(realm)
       })
 
       return session
@@ -146,6 +172,9 @@ export const useSessionCacheStore = defineStore('sessionCache', () => {
     unreachableRealms,
     reportUnreachable,
     clearUnreachable,
+    reachedAt,
+    reportReachable,
+    lostAt,
   }
 })
 

@@ -18,6 +18,8 @@ const machine = vi.hoisted(() => ({
   nextId: 1,
   // Every stream the client opens: drop() loses it, as a network change does.
   streams: [] as Array<{ drop: () => void }>,
+  // A session dead without having noticed: opening a stream on it never answers.
+  hang: false,
 }))
 
 // Node has no sessionStorage.
@@ -41,6 +43,7 @@ vi.mock('../fileStream', async (importOriginal) => {
     ...orig,
     openRPCFeatureStream: async (_s: unknown, _r: string, op: string) => {
       expect(op).toBe('terminal')
+      if (machine.hang) return new Promise(() => {})
       const up = new TransformStream<Uint8Array, Uint8Array>()
       const down = new TransformStream<Uint8Array, Uint8Array>()
       const serverWriter = down.writable.getWriter()
@@ -210,6 +213,15 @@ describe('terminal sessions', () => {
     expect(isUnsupported(new ApplicationError('wamp.error.no_such_procedure'))).toBe(true)
     expect(isUnsupported(new ApplicationError('com.deskconn.error.not_authorized', { args: ['not a stream endpoint'] }))).toBe(true)
     expect(isUnsupported(new TerminalRefusedError('failed', 'the shell didn\'t start'))).toBe(false)
+  })
+
+  it('gives up on a request stuck on a dead session once told to', async () => {
+    machine.hang = true
+    const abort = new AbortController()
+    const attach = openTerminal(session, 'realm', { op: 'attach', session: 's1' }, abort.signal)
+    abort.abort()
+    await expect(attach).rejects.toThrow('cancelled')
+    machine.hang = false
   })
 
   it('forgets saved tokens on sign-out', () => {

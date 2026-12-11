@@ -105,10 +105,20 @@ function readControl(reader: FrameReader, key: Uint8Array): Promise<ControlMsg> 
 }
 
 // Opens a stream, makes req and reads the reply; a refusal throws TerminalRefusedError.
-async function request(session: WampSession, realm: string, req: TerminalRequest) {
-  const stream = await openRPCFeatureStream(session, realm, 'terminal')
+// signal gives up on it, even while the stream is still being opened: on a session that's
+// dead without having noticed, that never ends on its own.
+async function request(session: WampSession, realm: string, req: TerminalRequest, signal?: AbortSignal) {
+  const cancelled = new Promise<never>((_, reject) => {
+    if (signal?.aborted) reject(new Error('cancelled'))
+    signal?.addEventListener('abort', () => reject(new Error('cancelled')), { once: true })
+  })
+  cancelled.catch(() => {})
+  // A stream opened late is closed by openRPCFeatureStream, as signal is aborted by then.
+  const stream = await Promise.race([openRPCFeatureStream(session, realm, 'terminal', signal), cancelled])
   const control = (msg: object) =>
     encryptedEnvelope(msgControl, new TextEncoder().encode(JSON.stringify(msg)), stream.keys.encryptKey)
+  const onAbort = () => closeFeatureStream(stream.raw)
+  signal?.addEventListener('abort', onAbort, { once: true })
   try {
     await writeFrame(stream.writer, control(req))
     const reply = await readControl(stream.reader, stream.keys.decryptKey)
@@ -117,12 +127,16 @@ async function request(session: WampSession, realm: string, req: TerminalRequest
   } catch (err) {
     closeFeatureStream(stream.raw)
     throw err
+  } finally {
+    signal?.removeEventListener('abort', onAbort)
   }
 }
 
 /** Creates a session or attaches to one (TerminalRequest op create or attach). */
-export async function openTerminal(session: WampSession, realm: string, req: TerminalRequest): Promise<TerminalAttachment> {
-  const { writer, reader, raw, keys, reply, control } = await request(session, realm, req)
+export async function openTerminal(
+  session: WampSession, realm: string, req: TerminalRequest, signal?: AbortSignal,
+): Promise<TerminalAttachment> {
+  const { writer, reader, raw, keys, reply, control } = await request(session, realm, req, signal)
   const send = (frame: Uint8Array) => { void writeFrame(writer, frame).catch(() => { /* the read loop notices */ }) }
   const offset = reply.offset ?? 0
   let snapshotLeft = reply.snapshot ?? 0

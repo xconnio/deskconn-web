@@ -261,6 +261,7 @@ async function connectSession(): Promise<boolean> {
     const session = await sessionCacheStore.acquire(props.realm)
     if (!session) return false
     await session.call('com.deskconn.ping')
+    sessionCacheStore.reportReachable(props.realm)
 
     // Older deskconnd builds don't register this RPC at all — NoSuchProcedure
     // there isn't "not a desktop", it's "unknown", so assume desktop rather
@@ -324,11 +325,12 @@ watch(windows, () => {
 // No upfront invalidate here, acquire() reuses a still-healthy cached
 // session; a dead one has already evicted itself by this point.
 async function connect() {
+  autoRetries = 0
   isDisconnected.value = false
   isConnecting.value = true
   sessionCacheStore.clearUnreachable(props.realm)
 
-  const connected = await connectSession()
+  const connected = await trySession()
   isConnecting.value = false
   if (!connected) markDisconnected()
 
@@ -338,6 +340,53 @@ async function connect() {
     sessionCacheStore.invalidate(props.realm)
   }
 }
+
+// While this desktop is on screen and offline, try again in the background, without the
+// "Connecting…" blur: the offline overlay goes away on its own once the machine is back.
+const AUTO_RETRY_DELAYS_MS = [2_000, 5_000, 10_000]
+let autoRetries = 0
+let autoRetryTimer: ReturnType<typeof setTimeout> | undefined
+
+function scheduleAutoRetry() {
+  clearTimeout(autoRetryTimer)
+  if (!isDisconnected.value || !props.active) return
+  const delay = AUTO_RETRY_DELAYS_MS[Math.min(autoRetries, AUTO_RETRY_DELAYS_MS.length - 1)]
+  autoRetryTimer = setTimeout(async () => {
+    if (!isDisconnected.value || isConnecting.value || !props.active) return
+    // Succeeding, it reports the machine reachable: the watch below hides the overlay.
+    if (await trySession()) {
+      autoRetries = 0
+      return
+    }
+    // Its ping may have got through, and hidden the overlay, before the rest failed.
+    markDisconnected()
+    sessionCacheStore.invalidate(props.realm)
+    autoRetries++
+    scheduleAutoRetry()
+  }, delay)
+}
+watch([isDisconnected, () => props.active], scheduleAutoRetry)
+
+// One connectSession() at a time, however many ask for it.
+let sessionAttempt: Promise<boolean> | null = null
+function trySession(): Promise<boolean> {
+  return (sessionAttempt ??= connectSession().finally(() => { sessionAttempt = null }))
+}
+
+// The machine was reached again, by this desktop's own check or by an app (a terminal
+// reattaching): the overlay goes at once, along with what the app shows. Unless this
+// desktop's check is what reached it, it then sets itself up on the new session.
+watch(() => sessionCacheStore.reachedAt[props.realm], () => {
+  if (!isDisconnected.value || isConnecting.value) return
+  isDisconnected.value = false
+  autoRetries = 0
+  if (sessionAttempt) return
+  void trySession().then((connected) => {
+    if (connected) return
+    markDisconnected()
+    sessionCacheStore.invalidate(props.realm)
+  })
+})
 
 // Other panels (terminal, files, ...) notice a dead desktop the moment their
 // own next call fails, well before this session's onDisconnect would — so
@@ -916,6 +965,7 @@ onMounted(() => {
   }
 })
 onUnmounted(() => {
+  clearTimeout(autoRetryTimer)
   window.removeEventListener('resize', updateIsMobile)
   launcherBodyResizeObserver?.disconnect()
   previewTargetResizeObserver?.disconnect()
@@ -1022,7 +1072,10 @@ onUnmounted(() => {
     <div v-if="isDisconnected" class="disconnected-overlay">
       <i class="bi bi-wifi-off"></i>
       <p>Can't connect to {{ desktopName }}.</p>
-      <button type="button" class="overlay-btn" @click="requestMachinesPicker()">Switch Machine</button>
+      <div class="overlay-actions">
+        <button type="button" class="overlay-btn" @click="connect()">Retry</button>
+        <button type="button" class="overlay-btn" @click="requestMachinesPicker()">Switch Machine</button>
+      </div>
     </div>
   </div>
 </template>
@@ -1121,8 +1174,13 @@ onUnmounted(() => {
   font-size: 1.75rem;
 }
 
-.overlay-btn {
+.overlay-actions {
+  display: flex;
+  gap: 0.5rem;
   margin-top: 0.25rem;
+}
+
+.overlay-btn {
   padding: 0.4rem 1.1rem;
   border: 1px solid rgba(241, 245, 249, 0.4);
   border-radius: 0.4rem;

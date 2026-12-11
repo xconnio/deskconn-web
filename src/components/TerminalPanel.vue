@@ -263,7 +263,7 @@ async function startPlainShell(tab: TabState, exec?: ShellExec) {
     tab.shellId = conn.shellId
   } catch (err) {
     if (tab.closed) return
-    if (isDataChannelClosedError(err)) sessionCacheStore.reportUnreachable(props.realm)
+    if (isDataChannelClosedError(err)) sessionCacheStore.reportUnreachable(props.realm, tab.session)
     tab.term.write(formatDesktopError(err, `Shell error: ${err}`))
   }
 }
@@ -271,7 +271,9 @@ async function startPlainShell(tab: TabState, exec?: ShellExec) {
 // Creates or attaches to the tab's persistent session, and serves it until it ends.
 // Returns 'ok', the code the machine refused with, or the error it failed with; each is
 // told to the user in the terminal, except, if quiet, the machine not being reachable.
-async function connectTerminal(tab: TabState, req: TerminalRequest, quiet = false): Promise<'ok' | string | Error> {
+async function connectTerminal(
+  tab: TabState, req: TerminalRequest, quiet = false, signal?: AbortSignal,
+): Promise<'ok' | string | Error> {
   const term = tab.term
   if (!term || tab.closed) return 'ok'
   tab.pending = null
@@ -281,7 +283,8 @@ async function connectTerminal(tab: TabState, req: TerminalRequest, quiet = fals
     if (!tab.session) throw new Error('Connection failed.')
     const restoring = req.op === 'attach'
     if (restoring) req.since = tab.seen
-    const conn = await openTerminal(tab.session, props.realm, { ...req, cols: term.cols, rows: term.rows })
+    const conn = await openTerminal(tab.session, props.realm, { ...req, cols: term.cols, rows: term.rows }, signal)
+    sessionCacheStore.reportReachable(props.realm)
     if (tab.closed) {
       // Closed while it was being made: nothing knows the new session to attach to it again.
       if (req.op === 'create') { conn.close(); void terminate(conn.session) } else conn.detach()
@@ -314,7 +317,7 @@ async function connectTerminal(tab: TabState, req: TerminalRequest, quiet = fals
   } catch (err) {
     if (tab.closed) return 'ok'
     if (!(err instanceof TerminalRefusedError)) {
-      if (isDataChannelClosedError(err)) sessionCacheStore.reportUnreachable(props.realm)
+      if (isDataChannelClosedError(err)) sessionCacheStore.reportUnreachable(props.realm, tab.session)
       // Shown by startShell's fallback instead.
       if (!quiet && !isUnsupported(err)) {
         notice(tab, `Could not connect: ${err instanceof Error ? err.message : err}`)
@@ -400,6 +403,39 @@ function onTerminalEnd(tab: TabState, end: TerminalEnd) {
 
 const RECONNECT_TIMEOUT_MS = 5 * 60_000
 const RECONNECT_WAIT_MAX_MS = 5_000
+// One try's longest wait, and how old a try must be for the machine being reached again
+// meanwhile to cut it short: it's then likely stuck on the session that went away.
+const RECONNECT_TRY_MS = 10_000
+const RECONNECT_STALE_TRY_MS = 1_000
+
+// The machine went away: a tab still attached can't tell yet, its stream may only fail
+// much later. It attaches again now, along with the desktop's own reconnecting.
+watch(() => sessionCacheStore.lostAt[props.realm], () => {
+  for (const tab of tabs.value) {
+    const conn = tab.conn
+    if (tab.closed || !tab.persistent || !conn) continue
+    tab.conn = null
+    conn.close()
+    void reconnect(tab)
+  }
+})
+
+// One reconnect try, given up after RECONNECT_TRY_MS, or once the machine is reached again
+// by the desktop or another tab while it's still waiting.
+async function reconnectTry(tab: TabState) {
+  const abort = new AbortController()
+  const started = Date.now()
+  const timer = setTimeout(() => abort.abort(), RECONNECT_TRY_MS)
+  const stop = watch(() => sessionCacheStore.reachedAt[props.realm], () => {
+    if (Date.now() - started >= RECONNECT_STALE_TRY_MS) abort.abort()
+  })
+  try {
+    return await connectTerminal(tab, { op: 'attach', session: tab.shellId, token: tab.token || undefined }, true, abort.signal)
+  } finally {
+    clearTimeout(timer)
+    stop()
+  }
+}
 
 // Attaches to the session again after its connection was lost, with what the terminal
 // has seen: only the output missed meanwhile is restored. Over whatever transport the
@@ -415,13 +451,18 @@ async function reconnect(tab: TabState, message = 'Connection lost; reconnecting
       return
     }
     // Quietly: each failed try would otherwise print its error.
-    const result = await connectTerminal(tab, { op: 'attach', session: tab.shellId, token: tab.token || undefined }, true)
+    const result = await reconnectTry(tab)
     if (result !== 'unavailable' && !(result instanceof Error)) return
     if (Date.now() + wait > deadline) {
       setPending(tab, 'retry', 'Could not reconnect. Press Enter to try again.')
       return
     }
-    await new Promise((r) => setTimeout(r, wait))
+    // Or at once, if the desktop or another tab reaches the machine meanwhile.
+    await new Promise<void>((resolve) => {
+      const done = () => { stop(); clearTimeout(timer); resolve() }
+      const stop = watch(() => sessionCacheStore.reachedAt[props.realm], done)
+      const timer = setTimeout(done, wait)
+    })
     wait = Math.min(wait * 2, RECONNECT_WAIT_MAX_MS)
   }
 }
