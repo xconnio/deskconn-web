@@ -58,6 +58,7 @@
     "@vue/eslint-config-prettier": "^10.2.0",
     "@vue/eslint-config-typescript": "^14.9.0",
     "@vue/tsconfig": "^0.9.1",
+    "@xterm/headless": "^6.0.0",
     "electron": "^45.3.4",
     "electron-builder": "^26.18.0",
     "eslint": "^10.13.0",

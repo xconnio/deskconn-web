@@ -421,6 +421,7 @@ export async function openRPCFeatureStream(
   if (session.realm() !== realm) throw new Error('Stream realm does not match the WAMP session')
   if (signal?.aborted) throw new Error('cancelled')
   const procedure = op === 'shell' ? 'com.deskconn.shell.stream'
+    : op === 'terminal' ? 'com.deskconn.terminal.stream'
     : op === 'portforward' ? 'com.deskconn.port.forward.stream'
       : op === 'portreverse' ? 'com.deskconn.port.reverse.stream'
         : `com.deskconn.file.stream.${op}`

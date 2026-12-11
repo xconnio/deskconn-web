@@ -577,6 +577,7 @@ function windowProps(win: { id: string; appId: string; props: Record<string, unk
         exec: win.props.exec as ShellExec | undefined,
         initialTabs: win.props.initialTabs as number | undefined,
         initialActiveTab: win.props.initialActiveTab as number | undefined,
+        initialSessions: win.props.initialSessions as string[] | undefined,
         focused,
       }
     case 'agents':
