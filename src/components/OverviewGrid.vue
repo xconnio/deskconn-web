@@ -15,8 +15,12 @@ const props = defineProps<{
    * that's actually open, or the currently-focused window) — independent of
    * keyboard-nav selection below. */
   activeId?: string | null
-  /** Shows a per-card close (x) button, emitting `close`. */
-  closable?: boolean
+  /** Shows a per-card close (x) button, emitting `close` — on every card, or those the function picks. */
+  closable?: boolean | ((entry: T) => boolean)
+  /** The close button's tooltip; defaults to "Close". */
+  closeTitle?: string
+  /** A Bootstrap icon in place of the x, shown in red: for a destructive close like detaching a machine. */
+  closeIcon?: string
   /** Shows the header's back button, emitting `back`. */
   showBack?: boolean
   emptyMessage?: string
@@ -30,6 +34,9 @@ const emit = defineEmits<{
   close: [entry: T]
   back: []
 }>()
+
+const isClosable = (entry: T) =>
+  typeof props.closable === 'function' ? props.closable(entry) : !!props.closable
 
 const gridRef = ref<HTMLElement | null>(null)
 const selected = ref<T | null>(null)
@@ -80,7 +87,7 @@ const swipe = ref<{ id: string; startX: number; startY: number; dy: number; vert
 let suppressClick = false
 
 function onCardPointerDown(entry: T, e: PointerEvent) {
-  if (!props.carousel || !props.closable || !isPhone() || e.button !== 0) return
+  if (!props.carousel || !isClosable(entry) || !isPhone() || e.button !== 0) return
   swipe.value = { id: entry.id, startX: e.clientX, startY: e.clientY, dy: 0, vertical: false }
 }
 
@@ -154,12 +161,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
         @pointercancel="swipe = null"
       >
         <span
-          v-if="closable"
+          v-if="isClosable(entry)"
           class="overview-close-card"
-          title="Close"
+          :class="{ 'overview-close-card-danger': closeIcon }"
+          :title="closeTitle ?? 'Close'"
+          :aria-label="closeTitle ?? 'Close'"
           @click.stop="emit('close', entry)"
         >
-          <i class="bi bi-x"></i>
+          <i class="bi" :class="closeIcon ?? 'bi-x'"></i>
         </span>
 
         <div class="overview-preview">
@@ -350,6 +359,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 
 .overview-close-card:hover {
   background: #dc2626;
+}
+
+/* Centred on the preview's corner (card padding - half the button), not out on the card's own. */
+.overview-close-card-danger {
+  top: calc(0.9rem - 12px);
+  right: calc(0.9rem - 12px);
+  color: #f87171;
+}
+
+.overview-close-card-danger:hover {
+  color: #fff;
 }
 
 .overview-empty {

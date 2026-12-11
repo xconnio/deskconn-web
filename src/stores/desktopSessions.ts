@@ -42,5 +42,11 @@ export const useDesktopSessionsStore = defineStore('desktopSessions', () => {
     knownRealms.value = []
   }
 
-  return { knownRealms, getOrCreate, hasOpenWindows, anyOpenWindowsAnywhere, reset }
+  // Drops one realm, e.g. a machine detached from the account.
+  function forget(realm: string) {
+    managers.delete(realm)
+    knownRealms.value = knownRealms.value.filter((r) => r !== realm)
+  }
+
+  return { knownRealms, getOrCreate, hasOpenWindows, anyOpenWindowsAnywhere, reset, forget }
 })
