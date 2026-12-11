@@ -152,6 +152,11 @@ export const authService = {
     return session.call('com.deskconn.desktop.list')
   },
 
+  // Takes the machine off the account: authid is the machine's ID with the account service.
+  async detachDesktop(session: WampSession, authid: string) {
+    return session.call('com.deskconn.desktop.detach', [authid])
+  },
+
   async listDesktopUserAccesses(session: WampSession, desktopId: string) {
     return session.call('com.deskconn.desktop.access.user.list', [desktopId])
   },
