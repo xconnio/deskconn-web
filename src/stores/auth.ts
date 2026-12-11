@@ -15,6 +15,7 @@ import { generateDeviceID, generateKeys } from '../utils/crypto'
 import { type User } from '../types'
 import { useSessionCacheStore } from './sessionCache'
 import { useSettingsStore } from './settings'
+import { forgetTokens } from '../services/terminalStream'
 
 const STANDALONE_CREDS_KEY = 'standalone_credentials'
 
@@ -417,6 +418,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout() {
+    // The tokens that let this tab reattach to its terminal sessions without a takeover.
+    forgetTokens()
     if (standalone.value) {
       await SecureStorage.removeItem(STANDALONE_CREDS_KEY)
       standalone.value = null

@@ -98,6 +98,29 @@ describe('upgradable desktop session', () => {
     vi.useRealTimers()
   })
 
+  it('reports a lost machine only for its current session', async () => {
+    const { store, session } = await connect()
+    // Thrown away on purpose: nothing was lost.
+    store.invalidate(realm)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(store.lostAt[realm]).toBeUndefined()
+
+    fake.routed = fake.session('routed2')
+    // Kept on routed, so losing it loses the machine.
+    fake.failDirect = true
+    await store.acquire(realm)
+    await vi.advanceTimersByTimeAsync(0)
+    // A call failing on the replaced session leaves the fresh one alone.
+    store.reportUnreachable(realm, session)
+    expect(store.isActive(realm)).toBe(true)
+    expect(store.lostAt[realm]).toBeUndefined()
+
+    await fake.routed.lose()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(store.lostAt[realm]).toBeDefined()
+    expect(store.isActive(realm)).toBe(false)
+  })
+
   it('moves calls to direct once it is up', async () => {
     const { store, session } = await connect()
 

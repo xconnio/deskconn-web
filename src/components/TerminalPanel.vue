@@ -13,10 +13,23 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import type { CloseConfirm } from '@/composables/useWindowManager'
 import TabStrip from '@/components/TabStrip.vue'
 import { openShell, type ShellExec, type ShellHandle } from '@/services/shellStream'
+import {
+  openTerminal, terminateTerminal, listTerminals, savedToken, saveToken, PREPARE_SNAPSHOT, isUnsupported,
+  TerminalRefusedError, type TerminalAttachment, type TerminalEnd, type TerminalRequest,
+} from '@/services/terminalStream'
+import { useAuthStore } from '@/stores/auth'
 import { isDataChannelClosedError, formatDesktopError } from '@/utils/desktopError'
 
 // exec runs in the first tab only; later tabs are plain shells.
-// initialTabs and initialActiveTab reopen as many tabs, as fresh shells, on the same one.
+// initialTabs and initialActiveTab reopen as many tabs, on the same one: each attaches
+// again to its session in initialSessions, if it has one, or starts a new shell.
+//
+// A tab's shell is a persistent session on the machine (see terminalStream.ts): a refresh,
+// a dropped connection or the window going away without being closed (leaving the machine,
+// signing out) only detaches from it, and it's attached again. Closing a tab or the window
+// ends it; "Detach tab" closes the tab and leaves it running. An exec command, and every
+// shell on a deskconnd without persistent sessions, runs as a plain shell that ends with
+// its stream instead.
 const props = defineProps<{
   realm: string
   desktopName: string
@@ -25,16 +38,18 @@ const props = defineProps<{
   exec?: ShellExec
   initialTabs?: number
   initialActiveTab?: number
+  initialSessions?: string[]
 }>()
 const emit = defineEmits<{
   close: []
   // Saved with the window.
-  'update-props': [props: { initialTabs: number; initialActiveTab: number }]
+  'update-props': [props: { initialTabs: number; initialActiveTab: number; initialSessions: string[] }]
   // The active tab's shell title (e.g. "user@host: ~"), '' until its shell sets one.
   title: [title: string]
 }>()
 
 const sessionCacheStore = useSessionCacheStore()
+const authStore = useAuthStore()
 
 // Absent when there's no FloatingWindow ancestor — the tab bar then renders
 // inline instead of teleporting (see floatingWindowToolbar.ts).
@@ -45,16 +60,27 @@ const keybarRef = ref<HTMLDivElement | null>(null)
 
 const enc = new TextEncoder()
 
+// Waiting on Enter: to take the session over from elsewhere, start a new one in place of
+// one that ended, or try again.
+type PendingAction = 'takeover' | 'new' | 'retry'
+
 interface TabState {
   id: number
   num: number
   label: string
+  // A plain shell's ID, or a persistent session's.
   shellId: string
   prevShellId: string
+  // A persistent session's: its attachment's token, and the output offset the terminal
+  // has seen up to, once it has any.
+  token: string
+  seen: number | undefined
+  pending: PendingAction | null
   term: Terminal | null
   fitAddon: FitAddon | null
   session: Session | null
-  conn: ShellHandle | null
+  conn: ShellHandle | TerminalAttachment | null
+  persistent: boolean
   closed: boolean
   shellTitle: string
 }
@@ -100,7 +126,7 @@ const terminalPanelStyle = computed(() =>
     : undefined,
 )
 
-function createTabState(prevShellId = ''): TabState {
+function createTabState(prevShellId = '', shellId = ''): TabState {
   const used = new Set(tabs.value.map(t => t.num))
   let n = 1
   while (used.has(n)) n++
@@ -108,12 +134,16 @@ function createTabState(prevShellId = ''): TabState {
     id: nextTabId++,
     num: n,
     label: `Terminal ${n}`,
-    shellId: '',
+    shellId,
     prevShellId,
+    token: shellId ? savedToken(shellId) : '',
+    seen: undefined,
+    pending: null,
     term: null,
     fitAddon: null,
     session: null,
     conn: null,
+    persistent: !!shellId,
     closed: false,
     shellTitle: '',
   }
@@ -144,7 +174,12 @@ const handleResize = () => {
 }
 
 function handleTerminalInput(tab: TabState, data: string) {
-  if (tab.closed || !tab.conn) return
+  if (tab.closed) return
+  if (tab.pending) {
+    if (data === '\r') void runPending(tab)
+    return
+  }
+  if (!tab.conn) return
 
   let input = data
   if (ctrlActive.value && data.length === 1) {
@@ -156,37 +191,279 @@ function handleTerminalInput(tab: TabState, data: string) {
   tab.conn.send(enc.encode(input))
 }
 
-function cleanupTab(tab: TabState) {
+// end: whether a persistent session is to end too, or only be detached from. A plain
+// shell always ends with its stream.
+function cleanupTab(tab: TabState, end: boolean) {
   if (tab.closed) return
-  // Interrupt any foreground process (top, a stuck command, ...) so it exits
-  // promptly on the pty hangup below, instead of leaving it running until
-  // the process notices on its own.
-  tab.conn?.send(enc.encode('\x03'))
   tab.closed = true
   tab.term?.dispose()
-  tab.conn?.close()
+  if (tab.persistent) {
+    const conn = tab.conn as TerminalAttachment | null
+    if (end) {
+      conn?.close()
+      if (tab.shellId) void terminate(tab.shellId)
+    } else {
+      conn?.detach()
+    }
+  } else {
+    // Interrupt any foreground process (top, a stuck command, ...) so it exits
+    // promptly on the pty hangup below, instead of leaving it running until
+    // the process notices on its own.
+    tab.conn?.send(enc.encode('\x03'))
+    tab.conn?.close()
+  }
   tab.conn = null
   tab.session = null
 }
 
+// Over a fresh session if need be: the tab's may be gone by now.
+async function terminate(id: string) {
+  saveToken(id, '')
+  try {
+    const session = await sessionCacheStore.acquire(props.realm)
+    if (session) await terminateTerminal(session, props.realm, id)
+  } catch (err) {
+    console.warn(`terminal: could not end session ${id}:`, err)
+  }
+}
+
+function notice(tab: TabState, message: string) {
+  tab.term?.write(`\x1b[0m\r\n\x1b[2m[deskconn] ${message}\x1b[0m\r\n`)
+}
+
 async function startShell(tab: TabState) {
   if (!tab.session || !tab.term) return
+  const exec = tab.id === 0 ? props.exec : undefined
+  if (exec?.command) return startPlainShell(tab, exec)
+  if (tab.shellId) {
+    await connectTerminal(tab, { op: 'attach', session: tab.shellId, token: tab.token || undefined })
+    return
+  }
+  const result = await connectTerminal(tab, { op: 'create', dir: exec?.dir, prev_session: tab.prevShellId || undefined })
+  // A deskconnd without persistent sessions.
+  if (result instanceof Error && isUnsupported(result)) {
+    tab.term.reset()
+    await startPlainShell(tab, tab.prevShellId ? { command: '', prev_shell: tab.prevShellId } : undefined)
+  }
+}
 
+async function startPlainShell(tab: TabState, exec?: ShellExec) {
+  if (!tab.session || !tab.term) return
+  tab.persistent = false
   try {
     const conn = await openShell(
       tab.session, props.realm, tab.term.cols, tab.term.rows,
       (bytes) => { if (!tab.closed) tab.term?.write(bytes) },
       () => { if (!tab.closed) closeTab(tab.id) },
       undefined,
-      tab.id === 0 ? props.exec : tab.prevShellId ? { command: '', prev_shell: tab.prevShellId } : undefined,
+      exec,
     )
     if (tab.closed) { conn.close(); return }
     tab.conn = conn
     tab.shellId = conn.shellId
   } catch (err) {
     if (tab.closed) return
-    if (isDataChannelClosedError(err)) sessionCacheStore.reportUnreachable(props.realm)
+    if (isDataChannelClosedError(err)) sessionCacheStore.reportUnreachable(props.realm, tab.session)
     tab.term.write(formatDesktopError(err, `Shell error: ${err}`))
+  }
+}
+
+// Creates or attaches to the tab's persistent session, and serves it until it ends.
+// Returns 'ok', the code the machine refused with, or the error it failed with; each is
+// told to the user in the terminal, except, if quiet, the machine not being reachable.
+async function connectTerminal(
+  tab: TabState, req: TerminalRequest, quiet = false, signal?: AbortSignal,
+): Promise<'ok' | string | Error> {
+  const term = tab.term
+  if (!term || tab.closed) return 'ok'
+  tab.pending = null
+  tab.persistent = true
+  try {
+    tab.session = await sessionCacheStore.acquire(props.realm)
+    if (!tab.session) throw new Error('Connection failed.')
+    const restoring = req.op === 'attach'
+    if (restoring) req.since = tab.seen
+    const conn = await openTerminal(tab.session, props.realm, { ...req, cols: term.cols, rows: term.rows }, signal)
+    sessionCacheStore.reportReachable(props.realm)
+    if (tab.closed) {
+      // Closed while it was being made: nothing knows the new session to attach to it again.
+      if (req.op === 'create') { conn.close(); void terminate(conn.session) } else conn.detach()
+      return 'ok'
+    }
+    tab.conn = conn
+    tab.shellId = conn.session
+    tab.token = conn.token
+    saveToken(conn.session, conn.token)
+    tabs.value = [...tabs.value]
+    if (restoring) {
+      term.write(PREPARE_SNAPSHOT)
+      if (conn.historyGap) {
+        notice(tab, 'Some output while disconnected is no longer kept.')
+        // The snapshot clears the screen: what's on it, the notice too, goes to the
+        // scrollback first.
+        term.write('\r\n'.repeat(term.rows))
+      }
+    }
+    conn.start(
+      (bytes) => {
+        if (tab.closed || tab.conn !== conn) return
+        term.write(bytes)
+        tab.seen = conn.seen
+      },
+      (end) => { if (!tab.closed && tab.conn === conn) onTerminalEnd(tab, end) },
+    )
+    tab.seen = conn.seen
+    return 'ok'
+  } catch (err) {
+    if (tab.closed) return 'ok'
+    if (!(err instanceof TerminalRefusedError)) {
+      if (isDataChannelClosedError(err)) sessionCacheStore.reportUnreachable(props.realm, tab.session)
+      // Shown by startShell's fallback instead.
+      if (!quiet && !isUnsupported(err)) {
+        notice(tab, `Could not connect: ${err instanceof Error ? err.message : err}`)
+        offerRetry(tab)
+      }
+      return err instanceof Error ? err : new Error(String(err))
+    }
+    switch (err.code) {
+      case 'attached':
+        notice(tab, 'This session is open elsewhere.')
+        setPending(tab, 'takeover', 'Press Enter to take it over here.')
+        break
+      case 'not_found':
+        forgetSession(tab)
+        notice(tab, 'This session has ended.')
+        setPending(tab, 'new', 'Press Enter to start a new shell.')
+        break
+      case 'denied':
+        notice(tab, 'Your access to this machine was revoked.')
+        break
+      case 'disabled':
+        notice(tab, 'The terminal is disabled on this machine.')
+        break
+      case 'unavailable':
+        if (quiet) break
+        notice(tab, `The session can't be reached: ${err.message}`)
+        offerRetry(tab)
+        break
+      default:
+        notice(tab, err.message)
+        offerRetry(tab)
+    }
+    return err.code
+  }
+}
+
+// Attaching to the tab's session again, or, as it has none (its create failed), making one.
+function offerRetry(tab: TabState) {
+  if (tab.shellId) setPending(tab, 'retry', 'Press Enter to try again.')
+  else setPending(tab, 'new', 'Press Enter to start a new shell.')
+}
+
+function setPending(tab: TabState, action: PendingAction, prompt: string) {
+  tab.pending = action
+  notice(tab, prompt)
+}
+
+function forgetSession(tab: TabState) {
+  if (tab.shellId) saveToken(tab.shellId, '')
+  tab.shellId = ''
+  tab.token = ''
+  tab.seen = undefined
+  tab.conn = null
+  tabs.value = [...tabs.value]
+}
+
+async function runPending(tab: TabState) {
+  const action = tab.pending
+  tab.pending = null
+  if (action === 'new') {
+    tab.term?.reset()
+    await connectTerminal(tab, { op: 'create' })
+  } else if (action === 'takeover') {
+    await connectTerminal(tab, { op: 'attach', session: tab.shellId, takeover: true })
+  } else if (action === 'retry') {
+    await reconnect(tab, 'Reconnecting…')
+  }
+}
+
+function onTerminalEnd(tab: TabState, end: TerminalEnd) {
+  tab.conn = null
+  if (end.kind === 'exit') {
+    forgetSession(tab)
+    if (end.denied) notice(tab, 'Your access to this machine was revoked.')
+    else closeTab(tab.id)
+  } else if (end.kind === 'displaced') {
+    notice(tab, 'This session was opened elsewhere.')
+    setPending(tab, 'takeover', 'Press Enter to take it back.')
+  } else {
+    void reconnect(tab)
+  }
+}
+
+const RECONNECT_TIMEOUT_MS = 5 * 60_000
+const RECONNECT_WAIT_MAX_MS = 5_000
+// One try's longest wait, and how old a try must be for the machine being reached again
+// meanwhile to cut it short: it's then likely stuck on the session that went away.
+const RECONNECT_TRY_MS = 10_000
+const RECONNECT_STALE_TRY_MS = 1_000
+
+// The machine went away: a tab still attached can't tell yet, its stream may only fail
+// much later. It attaches again now, along with the desktop's own reconnecting.
+watch(() => sessionCacheStore.lostAt[props.realm], () => {
+  for (const tab of tabs.value) {
+    const conn = tab.conn
+    if (tab.closed || !tab.persistent || !conn) continue
+    tab.conn = null
+    conn.close()
+    void reconnect(tab)
+  }
+})
+
+// One reconnect try, given up after RECONNECT_TRY_MS, or once the machine is reached again
+// by the desktop or another tab while it's still waiting.
+async function reconnectTry(tab: TabState) {
+  const abort = new AbortController()
+  const started = Date.now()
+  const timer = setTimeout(() => abort.abort(), RECONNECT_TRY_MS)
+  const stop = watch(() => sessionCacheStore.reachedAt[props.realm], () => {
+    if (Date.now() - started >= RECONNECT_STALE_TRY_MS) abort.abort()
+  })
+  try {
+    return await connectTerminal(tab, { op: 'attach', session: tab.shellId, token: tab.token || undefined }, true, abort.signal)
+  } finally {
+    clearTimeout(timer)
+    stop()
+  }
+}
+
+// Attaches to the session again after its connection was lost, with what the terminal
+// has seen: only the output missed meanwhile is restored. Over whatever transport the
+// machine is reachable by now. Until it's attached, refused, signed out of, or the time
+// for it runs out.
+async function reconnect(tab: TabState, message = 'Connection lost; reconnecting…') {
+  notice(tab, message)
+  const deadline = Date.now() + RECONNECT_TIMEOUT_MS
+  let wait = 250
+  while (!tab.closed && tab.shellId) {
+    if (!authStore.isAuthenticated) {
+      notice(tab, 'Signed out.')
+      return
+    }
+    // Quietly: each failed try would otherwise print its error.
+    const result = await reconnectTry(tab)
+    if (result !== 'unavailable' && !(result instanceof Error)) return
+    if (Date.now() + wait > deadline) {
+      setPending(tab, 'retry', 'Could not reconnect. Press Enter to try again.')
+      return
+    }
+    // Or at once, if the desktop or another tab reaches the machine meanwhile.
+    await new Promise<void>((resolve) => {
+      const done = () => { stop(); clearTimeout(timer); resolve() }
+      const stop = watch(() => sessionCacheStore.reachedAt[props.realm], done)
+      const timer = setTimeout(done, wait)
+    })
+    wait = Math.min(wait * 2, RECONNECT_WAIT_MAX_MS)
   }
 }
 
@@ -274,8 +551,9 @@ async function initTab(tab: TabState) {
   await startShell(tab)
 }
 
-async function addTab() {
-  const tab = createTabState(activeTab.value?.shellId)
+// Attaches to the session shellId, if given, or starts a new one.
+async function addTab(shellId = '') {
+  const tab = createTabState(shellId ? '' : activeTab.value?.shellId, shellId)
   tabs.value = [...tabs.value, tab]
   activeTabId.value = tab.id
   // initTab needs the new tab's .terminal-mount div (v-for'd below) to
@@ -298,10 +576,11 @@ async function switchTab(id: number) {
   }
 }
 
-function closeTab(id: number) {
+// end: false detaches from a persistent session instead of ending it.
+function closeTab(id: number, end = true) {
   const idx = tabs.value.findIndex(t => t.id === id)
   if (idx === -1) return
-  cleanupTab(tabs.value[idx]!)
+  cleanupTab(tabs.value[idx]!, end)
   const remaining = tabs.value.filter(t => t.id !== id)
   tabs.value = remaining
   if (remaining.length === 0) {
@@ -315,7 +594,9 @@ function closeTab(id: number) {
 // Mirrors GNOME Terminal: only warn when something other than the shell
 // itself owns the pty's foreground (a running command, an ssh session, ...).
 async function isTabBusy(tab: TabState): Promise<boolean> {
-  if (!tab.session || !tab.shellId) return false
+  // ponytail: deskconnd's shell.isbusy only knows plain shells, so closing a persistent
+  // session with a command running isn't warned about until it knows those too.
+  if (!tab.session || !tab.shellId || tab.persistent) return false
   try {
     return await encryptedCall<boolean>(
       tab.session, props.realm, 'com.deskconn.shell.isbusy', tab.shellId)
@@ -353,20 +634,39 @@ async function requestCloseTab(id: number) {
   closeTab(id)
 }
 
-// Called by DesktopSessionHost before it unmounts this window.
+// Called by DesktopSessionHost before it unmounts this window. Closing the window ends its
+// sessions; it going away otherwise (see onUnmounted) only detaches from them.
+let closing = false
 async function requestClose(confirm?: CloseConfirm): Promise<boolean> {
   const busy = await Promise.all(tabs.value.map((t) => isTabBusy(t)))
-  if (!busy.some(Boolean)) return true
-  if (confirm) return confirm('Close this terminal window?', runningProcessMessage)
-  return new Promise<boolean>((resolve) => {
-    pendingClose.value = { kind: 'window', resolve }
-  })
+  closing = !busy.some(Boolean)
+    || await (confirm
+      ? confirm('Close this terminal window?', runningProcessMessage)
+      : new Promise<boolean>((resolve) => { pendingClose.value = { kind: 'window', resolve } }))
+  return closing
+}
+
+// The caller's sessions nothing is attached to, such as detached tabs, each in a new tab.
+async function attachDetached() {
+  try {
+    const session = await sessionCacheStore.acquire(props.realm)
+    if (!session) return
+    const open = new Set(tabs.value.map((t) => t.shellId))
+    const sessions = (await listTerminals(session, props.realm)).filter((s) => !s.attached && !open.has(s.id))
+    for (const s of sessions) await addTab(s.id)
+  } catch (err) {
+    console.warn('terminal: could not list sessions:', err)
+  }
 }
 
 const commands = computed<Command[]>(() => [
   { id: 'new-tab', label: 'New tab', icon: 'bi-plus-lg', run: () => void addTab() },
+  { id: 'attach-detached', label: 'Reopen detached shells', icon: 'bi-terminal-plus', run: () => void attachDetached() },
   ...(activeTab.value ? [
     { id: 'close-tab', label: 'Close tab', icon: 'bi-x-lg', run: () => void requestCloseTab(activeTab.value!.id) },
+    ...(activeTab.value.persistent && activeTab.value.shellId ? [
+      { id: 'detach-tab', label: 'Detach tab (keep its shell running)', icon: 'bi-box-arrow-up-right', run: () => closeTab(activeTab.value!.id, false) },
+    ] : []),
     { id: 'copy', label: 'Copy selection', icon: 'bi-clipboard', keys: isMac ? ['⌘', 'C'] : ['Ctrl', 'Shift', 'C'], run: () => void copySelection() },
     { id: 'paste', label: 'Paste', icon: 'bi-clipboard-check', keys: isMac ? ['⌘', 'V'] : ['Ctrl', 'Shift', 'V'], run: () => void pasteClipboard() },
   ] : []),
@@ -727,19 +1027,26 @@ onMounted(async () => {
   observePanelSize()
   updateKeybarPosition()
 
-  for (let i = 0; i < Math.max(1, props.initialTabs ?? 1); i++) await addTab()
+  for (let i = 0; i < Math.max(1, props.initialTabs ?? 1); i++) await addTab(props.initialSessions?.[i] ?? '')
   const active = tabs.value[props.initialActiveTab ?? -1]
   if (active) await switchTab(active.id)
   tabsRestored = true
+  saveTabs()
 })
 
-// Not while the saved tabs are still being reopened, which would save over them.
+// Not while the saved tabs are still being reopened, which would save over them. Only
+// persistent sessions are saved: a plain shell is gone with this page.
 let tabsRestored = false
-watch([() => tabs.value.length, activeTabId], ([count, id]) => {
-  if (tabsRestored && count) {
-    emit('update-props', { initialTabs: count, initialActiveTab: tabs.value.findIndex((t) => t.id === id) })
-  }
-})
+function saveTabs() {
+  const count = tabs.value.length
+  if (!tabsRestored || !count) return
+  emit('update-props', {
+    initialTabs: count,
+    initialActiveTab: tabs.value.findIndex((t) => t.id === activeTabId.value),
+    initialSessions: tabs.value.map((t) => (t.persistent ? t.shellId : '')),
+  })
+}
+watch([() => tabs.value.map((t) => (t.persistent ? t.shellId : '')).join(), activeTabId], saveTabs)
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleTabShortcut, true)
@@ -752,7 +1059,7 @@ onUnmounted(() => {
   panelResizeObserver = null
   clearTerminalTouchScroll()
   unlockPageScroll()
-  for (const tab of tabs.value) cleanupTab(tab)
+  for (const tab of tabs.value) cleanupTab(tab, closing)
 })
 
 watch([terminalInsetBottom, panelViewportHeight], () => {
