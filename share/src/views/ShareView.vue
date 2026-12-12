@@ -182,9 +182,6 @@ onBeforeUnmount(() => machine.reset())
       <p v-else-if="blocked" class="notice">{{ blocked }}</p>
 
       <template v-else>
-        <p v-if="info.online === false && info.content_type === 'folder'" class="notice">
-          The sender’s computer is offline. It has to be on and connected for you to download this.
-        </p>
         <FolderBrowser
           v-if="info.content_type === 'folder'"
           :machine="machine"

@@ -6,10 +6,6 @@ export function toHex(bytes: Uint8Array): string {
     .join('')
 }
 
-export function generateDeviceID(): string {
-  return 'device-' + Math.random().toString(36).substring(2, 9) + '-' + Date.now().toString(36)
-}
-
 export interface KeyPair {
   privateKey: string
   publicKey: string

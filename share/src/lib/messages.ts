@@ -18,6 +18,7 @@ const MESSAGES: Record<string, string> = {
   no_such_realm: 'The sender’s computer is offline. Try again once it’s back on.',
   authentication_failed: 'Signing in failed. Sign in again.',
   sign_in_invalid: 'This sign-in didn’t start here, expired, or was already used. Sign in again.',
+  machine_offline: 'The sender’s computer is offline. It has to be on and connected for you to download this.',
   machine_refused: 'The sender’s computer didn’t let you in. The share may have been stopped: reload to check.',
   user_not_verified: 'This account isn’t verified yet. Finish signing up in Deskconn first.',
   invalid_signature: 'The computer serving this share couldn’t prove it is the sender’s, so nothing was downloaded.',

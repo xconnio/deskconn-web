@@ -20,8 +20,9 @@ export interface Login {
   expiresAt?: string
 }
 
-// The anonymous identity `desk auth login` starts with: the router lets it redeem a code.
-const LOGIN_AUTHID = 'deskconn-cli'
+// The anonymous identity `desk auth login` starts with: the router lets it redeem a code, and look
+// a public link up with its ticket.
+export const LOGIN_AUTHID = 'deskconn-cli'
 // Where the web app sends the code back to.
 export const SIGN_IN_PATH = '/signin'
 // This tab's sign-in under way: the key, the verifier, and the page to come back to.

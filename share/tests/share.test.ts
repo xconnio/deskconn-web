@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const router = vi.hoisted(() => ({
   joins: [] as { realm: string; login: string; connection: number }[],
   connections: 0,
-  calls: [] as { realm: string; uri: string; args: unknown[] }[],
+  calls: [] as { realm: string; uri: string; args: unknown[]; kwargs?: unknown }[],
   refuse: new Set<string>(), // realms whose login is refused
+  offline: new Set<string>(), // machines' realms, not served while the machine is away
   answers: {} as Record<string, unknown[]>,
   closed: 0,
   connected: true,
@@ -36,9 +37,13 @@ vi.mock('../src/lib/connection', () => ({
   join: async (transport: { connection: number }, realm: string, login: string) => {
     router.joins.push({ realm, login, connection: transport.connection })
     if (router.refuse.has(realm)) throw new Error('wamp.error.authentication_failed')
+    if (router.offline.has(realm)) throw new Error('received ABORT: io.xconn.error.resource_offline')
     return {
       call: (uri: string) => ({
-        args: (...args: unknown[]) => ({ send: () => answer(realm, uri, args) }),
+        args: (...args: unknown[]) => ({
+          send: () => answer(realm, uri, args),
+          kwargs: (kwargs: unknown) => ({ send: () => answer(realm, uri, args, kwargs) }),
+        }),
         send: () => answer(realm, uri, []),
       }),
       isConnected: () => router.connected,
@@ -73,8 +78,8 @@ vi.stubGlobal('location', {
 })
 vi.stubGlobal('history', { replaceState: (_: unknown, __: string, path: string) => void (page.pathname = path) })
 
-async function answer(realm: string, uri: string, args: unknown[]) {
-  router.calls.push({ realm, uri, args })
+async function answer(realm: string, uri: string, args: unknown[], kwargs?: unknown) {
+  router.calls.push({ realm, uri, args, ...(kwargs === undefined ? {} : { kwargs }) })
   const result = router.answers[uri]
   if (!result) throw new ApplicationError('wamp.error.no_such_procedure')
   return { args: result }
@@ -110,11 +115,14 @@ const { messageFor } = await import('../src/lib/messages')
 const { parseToken } = await import('../src/lib/shareCrypto')
 
 const INFO = { id: 'oKGio6SlpqeoqaqrrK2urw', realm: 'realm-1', machine_public_key: 'cd'.repeat(32), status: 'available' }
+// A named user's share.info: with the guest login to the machine's realm.
+const NAMED = { ...INFO, guest_authid: `${INFO.id}.0123`, guest_ticket: 'guest-ticket' }
 const login = { email: 'a@example.com', privateKey: 'ab'.repeat(32), publicKey: 'ef'.repeat(32) }
+const guest = (ticket = 'guest-ticket') => `ticket ${NAMED.guest_authid} ${ticket}`
 
 beforeEach(() => {
   Object.assign(router, {
-    joins: [], calls: [], refuse: new Set(), answers: {}, closed: 0, connections: 0, connected: true, direct: [], directClosed: 0,
+    joins: [], calls: [], refuse: new Set(), offline: new Set(), answers: {}, closed: 0, connections: 0, connected: true, direct: [], directClosed: 0,
   })
   opened.with = []
   store.clear()
@@ -122,25 +130,28 @@ beforeEach(() => {
 })
 
 describe('ShareVisit', () => {
-  it('opens a public link with its ticket on both realms, and its content key', async () => {
+  it('looks a public link up with its ticket, joins the machine with it, and has its content key', async () => {
     router.answers['com.deskconn.share.info'] = [INFO]
     const token = parseToken('oKGio6SlpqeoqaqrrK2urwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f')!
     const visit = await ShareVisit.start(token)
     expect(visit.info.realm).toBe('realm-1')
-    expect(router.calls).toEqual([{ realm: 'com.deskconn', uri: 'com.deskconn.share.info', args: [INFO.id] }])
+    const ticket = 'cpgYcwIQ-_HowGvRJhaOkuWyG8YL1JL07WCGAdYgqC0'
+    expect(router.calls).toEqual([
+      { realm: 'com.deskconn', uri: 'com.deskconn.share.info', args: [INFO.id], kwargs: { ticket } },
+    ])
 
     // Looking it up used a connection of its own, closed once done.
     expect(router.closed).toBe(1)
 
     const download = await visit.open()
-    const ticket = `ticket ${INFO.id} cpgYcwIQ-_HowGvRJhaOkuWyG8YL1JL07WCGAdYgqC0`
-    // The machine's realm is joined through the router only to connect to the machine directly,
-    // with the ticket again: the download goes over that.
+    const machineLogin = `ticket ${INFO.id} ${ticket}`
+    // Looked up anonymously; the machine's realm is joined through the router only to connect to
+    // the machine directly, with the ticket: the download goes over that.
     expect(router.joins).toEqual([
-      { realm: 'com.deskconn', login: ticket, connection: 1 },
-      { realm: 'realm-1', login: ticket, connection: 2 },
+      { realm: 'com.deskconn', login: 'anonymous deskconn-cli', connection: 1 },
+      { realm: 'realm-1', login: machineLogin, connection: 2 },
     ])
-    expect(router.direct).toEqual([{ realm: 'realm-1', login: ticket, signaling: expect.anything() }])
+    expect(router.direct).toEqual([{ realm: 'realm-1', login: machineLogin, signaling: expect.anything() }])
     // Its streams all go over that session; closing a stream leaves the connection open.
     const [first, second] = await Promise.all([download.open(), download.open()])
     await first.close()
@@ -162,7 +173,7 @@ describe('ShareVisit', () => {
   })
 
   it('keeps one connection to the machine for the page, and makes a new one after reset', async () => {
-    router.answers['com.deskconn.share.info'] = [INFO]
+    router.answers['com.deskconn.share.info'] = [NAMED]
     const visit = await ShareVisit.start({ shareId: INFO.id, login })
     const machine = new Machine(() => visit)
     const [a, b] = await Promise.all([machine.get(), machine.get()])
@@ -185,11 +196,14 @@ describe('ShareVisit', () => {
     expect(router.connections).toBe(4)
   })
 
-  it('opens a named share with the login key, checking the machine’s key from share.info', async () => {
-    router.answers['com.deskconn.share.info'] = [INFO]
+  it('looks a named share up with the login key and joins the machine as its guest', async () => {
+    router.answers['com.deskconn.share.info'] = [NAMED]
     const visit = await ShareVisit.start({ shareId: INFO.id, login })
+    expect(router.calls[0]).toMatchObject({ args: [INFO.id], kwargs: {} })
     await (await visit.open()).open()
-    expect(router.joins.map((j) => j.login)).toEqual([`key ${login.email} ${login.privateKey}`, `key ${login.email} ${login.privateKey}`])
+    expect(router.joins.map((j) => j.login)).toEqual([`key ${login.email} ${login.privateKey}`, guest()])
+    expect(router.direct.map((d) => d.login)).toEqual([guest()])
+    // The machine checks the key exchange is signed with the login key, and proves its own.
     expect(opened.with[0]).toEqual([
       expect.anything(),
       INFO.id,
@@ -197,10 +211,38 @@ describe('ShareVisit', () => {
     ])
   })
 
+  it('looks a named share up again for a fresh guest ticket before it expires', async () => {
+    vi.useFakeTimers()
+    try {
+      router.answers['com.deskconn.share.info'] = [NAMED]
+      const visit = await ShareVisit.start({ shareId: INFO.id, login })
+      await visit.open()
+      vi.advanceTimersByTime(6 * 60 * 1000)
+      router.answers['com.deskconn.share.info'] = [{ ...NAMED, guest_ticket: 'fresh' }]
+      await visit.open()
+      expect(router.calls).toHaveLength(2)
+      expect(router.joins.map((j) => j.login).at(-1)).toBe(guest('fresh'))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says the machine is offline when its realm isn’t served', async () => {
+    router.answers['com.deskconn.share.info'] = [NAMED]
+    const visit = await ShareVisit.start({ shareId: INFO.id, login })
+    router.offline.add('realm-1')
+    await expect(visit.open()).rejects.toMatchObject({ uri: 'machine_offline' })
+    router.offline.clear()
+    router.refuse.add('realm-1')
+    await expect(visit.open()).rejects.toMatchObject({ uri: 'machine_refused' })
+    expect(messageFor(new ShareError('machine_offline'))).toContain('offline')
+  })
+
   it('says why a login was refused, and closes the connection', async () => {
     router.refuse.add('com.deskconn')
     const token = parseToken('oKGio6SlpqeoqaqrrK2urwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f')!
-    await expect(ShareVisit.start(token)).rejects.toMatchObject({ uri: 'io.xconn.error.share_not_found' })
+    // A public link isn't signed in: it's no reason to sign in again.
+    await expect(ShareVisit.start(token)).rejects.not.toMatchObject({ uri: LOGIN_EXPIRED })
     await expect(ShareVisit.start({ shareId: INFO.id, login })).rejects.toMatchObject({ uri: LOGIN_EXPIRED })
     await expect(received(login)).rejects.toMatchObject({ uri: LOGIN_EXPIRED })
     expect(router.closed).toBe(3)
