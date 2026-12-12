@@ -1,4 +1,4 @@
-// Sharing a machine's files (deskconn-share's SPEC.md): the machine is told what to serve, then
+// Sharing a machine's files (deskconn-services' docs/shares.md): the machine is told what to serve, then
 // the share service records who may download it. The same steps as `desk share` in deskconn.
 import { ApplicationError, type Session } from '@/services/xconn'
 import type { WampSession } from '@/services/wamp'
