@@ -2,7 +2,7 @@
 
 The site behind share links (`share.deskconn.com`): it downloads what someone shared from their
 computer with Deskconn. Files come straight from the sender's machine, encrypted end to end;
-nothing is stored on a server. The protocol is in deskconn-share's `SPEC.md`.
+nothing is stored on a server. The protocol is in deskconn-services' `docs/shares.md`.
 
 It's its own app, built and deployed apart from the web app, but it lives here to share its
 `package.json` and some of its code. It's on another origin, so it keeps its own login key. It

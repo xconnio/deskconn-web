@@ -1,5 +1,5 @@
-// Keys and signatures of deskconn-share's SPEC.md. The test vectors there are pinned in
-// tests/shareCrypto.test.ts, as they are in deskconn-share (Python) and deskconn (Go).
+// Keys and signatures of deskconn-services' docs/shares.md. The test vectors there are pinned in
+// tests/shareCrypto.test.ts, as they are in deskconn-services (Python) and deskconn (Go).
 import { x25519, ed25519 } from '@noble/curves/ed25519.js'
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js'
 import { randomBytes } from '@noble/ciphers/utils.js'
