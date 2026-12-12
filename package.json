@@ -1,10 +1,8 @@
 {
   "name": "deskconn-web-app",
-  "productName": "DeskConn",
   "version": "0.1.0",
   "description": "DeskConn client",
   "author": "XConnIO",
-  "main": "electron/main.js",
   "private": true,
   "type": "module",
   "engines": {
@@ -19,9 +17,6 @@
     "lint": "eslint . --fix --cache",
     "format": "prettier --write --experimental-cli src/",
     "test:transports": "node tests/transports.mjs",
-    "electron:start": "electron .",
-    "electron:dev": "run-p -r \"dev -- --strictPort\" \"electron:start -- --dev-url=http://localhost:5173\"",
-    "electron:build": "npm run build && electron-builder --publish never",
     "test": "vitest run && npm run share:test",
     "share:dev": "vite --config share/vite.config.ts",
     "share:build": "vite build --config share/vite.config.ts",
@@ -59,12 +54,9 @@
     "@vue/eslint-config-typescript": "^14.9.0",
     "@vue/tsconfig": "^0.9.1",
     "@xterm/headless": "^6.0.0",
-    "electron": "^45.3.4",
-    "electron-builder": "^26.18.0",
     "eslint": "^10.13.0",
     "eslint-plugin-vue": "~10.11.1",
     "jiti": "^2.7.0",
-    "npm-run-all2": "^9.0.4",
     "playwright-core": "^1.65.1",
     "prettier": "3.9.10",
     "typescript": "~6.0.3",
@@ -73,50 +65,5 @@
     "vitest": "^5.1.2",
     "vue-eslint-parser": "^10.4.1",
     "vue-tsc": "^3.3.13"
-  },
-  "build": {
-    "npmRebuild": false,
-    "appId": "io.xconn.deskconn",
-    "directories": {
-      "output": "release",
-      "buildResources": "electron/resources"
-    },
-    "files": [
-      "dist/**",
-      "electron/main.js",
-      "electron/preload.cjs",
-      "electron/resources/icon.png",
-      "!dist/CNAME",
-      "!node_modules/**"
-    ],
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
-      "category": "Network",
-      "icon": "electron/resources/icon.png",
-      "executableName": "deskconn-desktop",
-      "maintainer": "XConnIO <info@xconn.io>",
-      "syncDesktopName": true
-    },
-    "mac": {
-      "target": {
-        "target": "dmg",
-        "arch": [
-          "x64",
-          "arm64"
-        ]
-      },
-      "category": "public.app-category.utilities"
-    },
-    "win": {
-      "target": "nsis"
-    },
-    "deb": {
-      "packageName": "deskconn-desktop"
-    },
-    "artifactName": "deskconn-desktop-${version}-${os}-${arch}.${ext}"
-  },
-  "desktopName": "deskconn-desktop.desktop"
+  }
 }

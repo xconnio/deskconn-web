@@ -422,9 +422,7 @@ export async function openRPCFeatureStream(
   if (signal?.aborted) throw new Error('cancelled')
   const procedure = op === 'shell' ? 'com.deskconn.shell.stream'
     : op === 'terminal' ? 'com.deskconn.terminal.stream'
-    : op === 'portforward' ? 'com.deskconn.port.forward.stream'
-      : op === 'portreverse' ? 'com.deskconn.port.reverse.stream'
-        : `com.deskconn.file.stream.${op}`
+    : `com.deskconn.file.stream.${op}`
   const raw = await session.openRPCStream(procedure, op === 'init' || op === 'write')
   if (signal?.aborted) {
     closeFeatureStream(raw)
