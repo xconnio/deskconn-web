@@ -63,6 +63,6 @@ push-docker-share:
 run-docker:
 	docker compose up web
 
-# share.deskconn.com on the VPS, run by deskconn-share-web.service.
+# The share site in Docker, for self-hosting.
 run-docker-share:
 	docker compose up share

@@ -57,6 +57,9 @@ The dev server runs on port 5174, beside the web app's 5173. `npm test` runs the
 
 ## Deploying
 
+share.deskconn.com is the `deskconn-share` Vercel project (`share/vercel.json`), deployed by
+`.github/workflows/deploy-share.yml`. To host it yourself:
+
 `make build-docker-share` builds an nginx image (`share/Dockerfile`, from the repository root). It writes `config.js` from these variables when it starts:
 
 | Variable | Default |

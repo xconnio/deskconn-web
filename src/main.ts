@@ -20,7 +20,8 @@ installLongPressContextMenu()
 indexedDB.deleteDatabase('deskconn-wallpaper')
 
 // No page may run inside another site's frame, so none can trick a click (share sign-in, CLI
-// approval). GitHub Pages can't send frame-ancestors, and a <meta> one is ignored: refuse here.
+// approval). Hosts send frame-ancestors (vercel.json, nginx.conf); a <meta> one is ignored, so
+// refuse here too, for hosts that send no headers.
 if (window.top !== window.self) {
   document.body.textContent = 'Deskconn cannot be opened inside another page.'
 } else {
