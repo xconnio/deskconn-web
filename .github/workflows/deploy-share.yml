@@ -1,0 +1,30 @@
+name: deploy-share
+
+on:
+  push:
+    branches:
+      - main
+    # The share site builds from share/ but imports the web app's src/ and its dependencies.
+    paths:
+      - 'share/**'
+      - 'src/**'
+      - 'package.json'
+      - 'package-lock.json'
+
+concurrency: deploy-share
+
+jobs:
+  deploy:
+    name: Deploy share.deskconn.com
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # Deployed from the repository root: the project's Root Directory (share/) and
+      # share/vercel.json apply on Vercel's side.
+      - name: Deploy
+        run: npx --yes vercel@69 deploy --prod --yes --token "$VERCEL_TOKEN"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_SHARE_PROJECT_ID }}
