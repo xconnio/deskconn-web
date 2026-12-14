@@ -20,7 +20,9 @@
     "test": "vitest run && npm run share:test",
     "share:dev": "vite --config share/vite.config.ts",
     "share:build": "vite build --config share/vite.config.ts",
-    "share:test": "vitest run --config share/vite.config.ts"
+    "share:test": "vitest run --config share/vite.config.ts",
+    "files:dev": "vite --config files/vite.config.ts",
+    "files:build": "vite build --config files/vite.config.ts"
   },
   "dependencies": {
     "@noble/ciphers": "^2.4.0",

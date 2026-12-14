@@ -1,5 +1,6 @@
 import {
   connectWebTransportCRA,
+  connectWebTransportAnonymous,
   connectWebTransportCryptosign,
   type WebTransportCertHash,
   type Session,
@@ -89,6 +90,11 @@ export const wampService = {
 
   async connectWithCryptosign(authId: string, privateKey: string, realm: string): Promise<WampSession> {
     return connectWebTransportCryptosign(WAMP_WT_URL, realm, authId, privateKey, await fetchCertHashes())
+  },
+
+  // As `desk auth login` starts, before there's a key: only to redeem a sign-in code.
+  async connectAnonymous(authId: string): Promise<WampSession> {
+    return connectWebTransportAnonymous(WAMP_WT_URL, WAMP_REALM, authId, await fetchCertHashes())
   },
 
   async connectStandalone(creds: StandaloneCreds, realm: string): Promise<WampSession> {

@@ -7,7 +7,8 @@
     "nightwatch.conf.*",
     "playwright.config.*",
     "eslint.config.*",
-    "share/vite.config.ts"
+    "share/vite.config.ts",
+    "files/vite.config.ts"
   ],
   "compilerOptions": {
     "noEmit": true,

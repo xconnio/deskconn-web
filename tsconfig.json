@@ -12,6 +12,9 @@
     },
     {
       "path": "./share/tsconfig.test.json"
+    },
+    {
+      "path": "./files/tsconfig.app.json"
     }
   ]
 }

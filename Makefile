@@ -14,6 +14,13 @@ run:
 run-share:
 	npm run share:dev
 
+# files.deskconn.com's site, on port 5175. It signs in through the web app (VITE_WEB_APP_URL).
+run-files:
+	npm run files:dev
+
+build-files:
+	npm run files:build
+
 dev-local:
 	VITE_WAMP_WT_URL=https://localhost:8082/wamp \
 	VITE_WAMP_WT_CERT_URL=http://localhost:8083/wt-cert-hash \

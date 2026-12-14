@@ -8,7 +8,8 @@ import type { Plugin } from 'vite'
 
 import { CONFIG_DEFAULTS } from './src/config.defaults'
 
-function runtimeConfig(env: Record<string, string>): Record<string, string> {
+// Shared with the files app (files/vite.config.ts).
+export function runtimeConfig(env: Record<string, string>): Record<string, string> {
   return {
     WAMP_WT_URL: env.VITE_WAMP_WT_URL ?? CONFIG_DEFAULTS.WAMP_WT_URL,
     WAMP_WT_CERT_URL: env.VITE_WAMP_WT_CERT_URL ?? CONFIG_DEFAULTS.WAMP_WT_CERT_URL,
@@ -17,13 +18,13 @@ function runtimeConfig(env: Record<string, string>): Record<string, string> {
   }
 }
 
-function serviceWorkerDevPlugin(): Plugin {
+export function serviceWorkerDevPlugin(entry = '/src/sw-download.ts'): Plugin {
   return {
     name: 'sw-download-dev',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use('/sw-download.js', async (_req, res) => {
-        const result = await server.transformRequest('/src/sw-download.ts')
+        const result = await server.transformRequest(entry)
         if (!result) { res.statusCode = 404; res.end(); return }
         res.setHeader('Content-Type', 'application/javascript; charset=utf-8')
         res.end(result.code)
@@ -32,7 +33,7 @@ function serviceWorkerDevPlugin(): Plugin {
   }
 }
 
-function appConfigDevPlugin(env: Record<string, string>): Plugin {
+export function appConfigDevPlugin(env: Record<string, string>): Plugin {
   return {
     name: 'app-config-dev',
     apply: 'serve',
@@ -59,9 +60,9 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       exclude: ['@xconnio/xconn'],
     },
-    // share/ is its own app, tested with its own config (npm run share:test).
+    // share/ and files/ are their own apps, with their own configs (npm run share:test).
     test: {
-      exclude: [...configDefaults.exclude, 'share/**'],
+      exclude: [...configDefaults.exclude, 'share/**', 'files/**'],
     },
     resolve: {
       alias: {

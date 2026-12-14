@@ -10,6 +10,8 @@ export const REGISTRATION_AUTHID =
   runtimeConfig.REGISTRATION_AUTHID ?? import.meta.env.VITE_REGISTRATION_AUTHID ?? CONFIG_DEFAULTS.REGISTRATION_AUTHID
 // The share site, which signs in through /share/authorize: the only place that sends its code.
 export const SHARE_URL = runtimeConfig.SHARE_URL ?? import.meta.env.VITE_SHARE_URL ?? CONFIG_DEFAULTS.SHARE_URL
+// The files site (files/), which signs in through /files/authorize as the share site does.
+export const FILES_URL = runtimeConfig.FILES_URL ?? import.meta.env.VITE_FILES_URL ?? CONFIG_DEFAULTS.FILES_URL
 
 // Baked in at Docker build time from a GitHub Actions secret (see Dockerfile/docker.yml),
 // not part of the runtime __APP_CONFIG__ path used for the vars above.
