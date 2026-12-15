@@ -13,8 +13,8 @@ const settingsStore = useSettingsStore()
 // OverviewGrid keys cards by id: the realm, as every page here does.
 const machines = computed(() => machinesStore.desktops.map((d) => ({ ...d, id: d.realm })))
 
-function open(machine: { realm: string; name: string }) {
-  router.push({ name: 'desktop-launcher', params: { realm: machine.realm }, query: { name: machine.name } })
+function open(machine: { realm: string }) {
+  router.push({ name: 'desktop-launcher', params: { realm: machine.realm } })
 }
 </script>
 

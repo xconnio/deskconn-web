@@ -964,6 +964,13 @@ onUnmounted(() => {
 .crop-handle-sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
 .crop-handle-se { bottom: -7px; right: -7px; cursor: nwse-resize; }
 
+/* Touch: finger-sized buttons, and crop handles that can be grabbed from just outside. */
+@media (pointer: coarse) {
+  .edit-toolbar { flex-wrap: wrap; }
+  .edit-btn { min-width: 40px; height: 40px; }
+  .crop-handle::after { content: ''; position: absolute; inset: -15px; }
+}
+
 /* Save-as dialog */
 .save-dialog-overlay {
   position: fixed;

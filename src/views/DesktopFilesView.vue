@@ -1,39 +1,39 @@
 <script setup lang="ts">
-import { computed, markRaw, ref, shallowRef } from 'vue'
-import { useRoute } from 'vue-router'
+import { markRaw, provide, ref, shallowRef } from 'vue'
 
 import EmbeddedDesktopFiles from '@/components/EmbeddedDesktopFiles.vue'
 import FilePreviewModal from '@/components/FilePreviewModal.vue'
 import DownloadToast from '@/components/DownloadToast.vue'
+import { floatingWindowActionsKey } from '@/composables/floatingWindowToolbar'
 import type { Session } from '@/services/xconn'
 import { downloadFile, type DownloadProgressState } from '@/utils/fileDownload'
 import { getFilePreviewType } from '@/utils/fileTypes'
 
-// The Files app on a page of its own: the web app's /machine/:realm/files, and all of
-// files.deskconn.com (files/). The desktop shows the same EmbeddedDesktopFiles in a window.
+// The Files app on a page of its own: the web app's /machine/:realm/files, and each
+// of files.deskconn.com's tabs (files/). The desktop shows the same EmbeddedDesktopFiles in a window.
 
 type PreviewEntry = { path: string; name: string; size: number }
 
-const route = useRoute()
+const props = defineProps<{
+  realm: string
+  initialPath?: string
+  /** Takes the keyboard shortcuts: off for a tab that isn't showing. */
+  focused?: boolean
+}>()
 
-const realm = computed(() => String(route.params.realm || ''))
-const desktopName = computed(() => {
-  const queryName = route.query.name
-  return typeof queryName === 'string' ? queryName : undefined
-})
-const initialPath = computed(() => {
-  const p = route.query.path
-  return typeof p === 'string' ? p : undefined
-})
+const emit = defineEmits<{ path: [path: string] }>()
 
-// With no windows here, a preview opens over the page, as a download does what can't be previewed.
+// With no windows here, a preview opens over the page (in files/, over its tab), as a download does what can't be previewed.
 const preview = shallowRef<{ session: Session; entry: PreviewEntry; entries: PreviewEntry[] } | null>(null)
 const previewTitle = ref('')
+// Where the preview puts its Edit and Download buttons, as in a window's titlebar.
+const previewActions = ref<HTMLElement | null>(null)
+provide(floatingWindowActionsKey, previewActions)
 const downloadProgress = ref<DownloadProgressState | null>(null)
 
 function onPreviewFile(session: Session, entry: PreviewEntry, entries: PreviewEntry[]) {
   if (getFilePreviewType(entry.name) === 'none') {
-    downloadFile(session, realm.value, entry, downloadProgress)
+    downloadFile(session, props.realm, entry, downloadProgress)
     return
   }
   previewTitle.value = entry.name
@@ -45,9 +45,9 @@ function onPreviewFile(session: Session, entry: PreviewEntry, entries: PreviewEn
   <div class="file-explorer-page fade-in-up">
     <EmbeddedDesktopFiles
       :realm="realm"
-      :desktop-name="desktopName"
       :initial-path="initialPath"
-      focused
+      :focused="focused"
+      @update-props="emit('path', $event.initialPath)"
       @preview-file="onPreviewFile"
     />
   </div>
@@ -55,6 +55,7 @@ function onPreviewFile(session: Session, entry: PreviewEntry, entries: PreviewEn
   <div v-if="preview" class="file-preview-overlay" role="dialog" :aria-label="previewTitle">
     <div class="file-preview-bar">
       <span class="file-preview-title">{{ previewTitle }}</span>
+      <div ref="previewActions" class="file-preview-actions"></div>
       <button class="file-preview-close" title="Close" aria-label="Close" @click="preview = null">
         <i class="bi bi-x-lg"></i>
       </button>
@@ -65,7 +66,7 @@ function onPreviewFile(session: Session, entry: PreviewEntry, entries: PreviewEn
       :realm="realm"
       :entry="preview.entry"
       :entries="preview.entries"
-      focused
+      :focused="focused"
       @update-title="previewTitle = $event"
     />
   </div>
@@ -114,16 +115,31 @@ function onPreviewFile(session: Session, entry: PreviewEntry, entries: PreviewEn
   font-weight: 600;
 }
 
-.file-preview-close {
+.file-preview-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+/* A finger's size; the preview draws its own for a small window titlebar. */
+.file-preview-close,
+.file-preview-actions :deep(button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
   border: none;
+  border-radius: 8px;
   background: none;
-  font-size: 1.1rem;
-  padding: 0.35rem 0.6rem;
-  border-radius: 6px;
+  color: #334155;
+  font-size: 1.15rem;
   cursor: pointer;
 }
 
-.file-preview-close:hover {
+.file-preview-close:hover,
+.file-preview-actions :deep(button:hover:not(:disabled)) {
   background: #f1f5f9;
 }
 </style>
