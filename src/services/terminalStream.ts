@@ -52,6 +52,9 @@ export interface TerminalSessionInfo {
   command: string
   created: string
   attached: boolean
+  /** A program other than the shell has the terminal. Unset if the machine can't tell
+   * (Windows, or a session an older deskconnd started). */
+  busy?: boolean
 }
 
 /** The machine refused a request: code is one of deskconnd's TerminalErr codes. */
@@ -214,8 +217,10 @@ export async function terminateTerminal(session: WampSession, realm: string, id:
 }
 
 /** The caller's sessions on the machine. */
-export async function listTerminals(session: WampSession, realm: string): Promise<TerminalSessionInfo[]> {
-  const { raw, reply } = await request(session, realm, { op: 'list' })
+export async function listTerminals(
+  session: WampSession, realm: string, signal?: AbortSignal,
+): Promise<TerminalSessionInfo[]> {
+  const { raw, reply } = await request(session, realm, { op: 'list' }, signal)
   closeFeatureStream(raw)
   return reply.sessions ?? []
 }
