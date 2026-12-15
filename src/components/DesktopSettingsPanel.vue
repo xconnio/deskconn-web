@@ -286,7 +286,7 @@ onMounted(() => {
 .desktop-settings-card {
   background: #ffffff;
   border: 1px solid #e2e4e8;
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   overflow: hidden;
 }
@@ -337,7 +337,7 @@ onMounted(() => {
 }
 
 .wallpaper-swatch.active {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--theme-accent);
   outline-offset: 2px;
 }
 

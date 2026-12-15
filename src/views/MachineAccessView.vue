@@ -440,7 +440,10 @@ const userSubtitle = (access: DesktopUserAccess) => {
 
 <style scoped>
 .back-link {
-  transition: all 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
   opacity: 0.8;
   color: #64748b !important;
 }
@@ -496,8 +499,8 @@ const userSubtitle = (access: DesktopUserAccess) => {
 }
 
 .role-select:focus {
-  border-color: var(--theme-primary, #0d6efd);
-  box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.15);
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 2px rgba(var(--theme-primary-rgb), 0.15);
 }
 
 .role-option .border {
@@ -507,12 +510,12 @@ const userSubtitle = (access: DesktopUserAccess) => {
 }
 
 .role-option.selected .border {
-  border-color: var(--theme-primary, #0d6efd) !important;
-  background: #eff6ff;
+  border-color: var(--theme-primary) !important;
+  background: #f1f5f9;
 }
 
 .role-option.selected .text-muted {
-  color: var(--theme-primary, #0d6efd) !important;
+  color: var(--theme-primary) !important;
 }
 
 .min-w-0 {

@@ -297,6 +297,6 @@ const handleSuccessConfirm = () => {
 }
 
 .btn-password-toggle:hover {
-  color: var(--theme-blue);
+  color: var(--theme-primary);
 }
 </style>

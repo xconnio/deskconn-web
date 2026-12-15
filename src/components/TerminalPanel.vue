@@ -1340,7 +1340,7 @@ watch(() => props.focused, (focused) => {
   z-index: 9999;
   background: #fff;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: 0 8px 24px rgba(71, 85, 105, 0.14);
   padding: 0.3rem;
   min-width: 160px;
@@ -1353,7 +1353,7 @@ watch(() => props.focused, (focused) => {
   width: 100%;
   padding: 0.5rem 0.75rem;
   border: none;
-  border-radius: 7px;
+  border-radius: 8px;
   background: none;
   font-family: inherit;
   font-size: 0.84rem;
@@ -1366,14 +1366,14 @@ watch(() => props.focused, (focused) => {
 
 .ctx-item:hover:not(:disabled) { background: #f1f5f9; }
 .ctx-item:disabled { opacity: 0.45; cursor: default; }
-.ctx-item .bi { font-size: 0.95rem; color: #2563eb; }
+.ctx-item .bi { font-size: 0.95rem; color: var(--theme-accent); }
 
 .sel-handle {
   position: fixed;
   z-index: 10000;
   width: 22px;
   height: 22px;
-  background: #3b82f6;
+  background: var(--theme-accent);
   border-radius: 50%;
   touch-action: none;
 }
@@ -1423,7 +1423,7 @@ watch(() => props.focused, (focused) => {
   font-size: 0.65rem;
   font-family: monospace;
   padding: 8px 4px;
-  border-radius: 5px;
+  border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
   user-select: none;
@@ -1452,8 +1452,8 @@ watch(() => props.focused, (focused) => {
 }
 
 .mobile-key.ctrl-active {
-  background: #1d4ed8;
-  border-color: #3b82f6;
+  background: var(--theme-accent);
+  border-color: var(--theme-accent-light);
   color: #fff;
 }
 

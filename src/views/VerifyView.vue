@@ -206,7 +206,10 @@ const handleOnChange = () => {
   border: 1px solid rgba(0, 0, 0, 0.15);
   text-align: center;
   background-color: #fff;
-  transition: all 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
 }
 
 /* 6 boxes at desktop size (50px + 8px margin each) overflow narrow phone

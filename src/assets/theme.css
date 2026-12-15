@@ -6,7 +6,16 @@
   --theme-primary-hover: #1f2937;
   --theme-primary-rgb: 17, 24, 39;
   --theme-dark: #2c2e33;
+  /* Links, selection, active markers. -light is for dark surfaces, -soft for fills. */
+  --theme-accent: #2563eb;
+  --theme-accent-light: #60a5fa;
+  --theme-accent-soft: #dbeafe;
+  --theme-danger: #dc2626;
+  --theme-danger-hover: #b91c1c;
+  --theme-danger-light: #f87171;
+  --theme-danger-soft: #fee2e2;
   --theme-surface: rgba(255, 255, 255, 0.95);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   /* Bootstrap Overrides */
   --bs-body-font-family: 'Nunito', sans-serif;
@@ -38,14 +47,26 @@ h6 {
 }
 
 /* Button Styling */
+/* Bootstrap's pressed and disabled rules outrank .btn-primary and read these
+   variables, so without them those states fall back to Bootstrap blue. */
 .btn-primary {
+  --bs-btn-active-bg: var(--theme-primary-hover);
+  --bs-btn-active-border-color: var(--theme-primary-hover);
+  --bs-btn-disabled-bg: var(--theme-primary);
+  --bs-btn-disabled-border-color: var(--theme-primary);
+  --bs-btn-focus-shadow-rgb: var(--theme-primary-rgb);
   background-color: var(--theme-primary);
   border-color: var(--theme-primary);
   color: #ffffff;
   font-weight: 700;
   padding: 0.75rem 1.5rem;
   border-radius: 8px;
-  transition: all 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
 }
 
 .btn-primary:hover,
@@ -61,18 +82,78 @@ h6 {
 
 /* Animation */
 .fade-in-up {
-  animation: fadeInUp 0.5s ease-out;
+  animation: fadeInUp 0.2s var(--ease-out);
 }
 
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(8px);
   }
 
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* Shared by the components' menus, dialogs and toasts. */
+@keyframes dropdown-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+}
+
+@keyframes dialog-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.dl-toast-enter-active,
+.dl-toast-leave-active {
+  transition:
+    opacity 0.2s var(--ease-out),
+    transform 0.2s var(--ease-out);
+}
+
+.dl-toast-enter-from,
+.dl-toast-leave-to {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+/* Reduced motion: fades and colour changes stay, movement goes. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-property: opacity, color, background-color, border-color, box-shadow, filter !important;
+  }
+
+  .dl-toast-enter-from,
+  .dl-toast-leave-to {
+    transform: none;
+  }
+
+  @keyframes fadeInUp {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes dropdown-pop {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes dialog-pop {
+    from {
+      opacity: 0;
+    }
   }
 }
 
@@ -102,7 +183,9 @@ h6 {
   border: 1px solid #e2e8f0;
   padding: 0.75rem 1rem;
   font-size: 0.95rem;
-  transition: all 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 /* Faint enough that a hint (e.g. the •••• password one) never reads as typed input. */
@@ -122,6 +205,29 @@ h6 {
   margin-bottom: 0.5rem;
 }
 
+/* Bootstrap hard-codes its own blue into these. */
+.btn-outline-primary {
+  --bs-btn-color: var(--theme-accent);
+  --bs-btn-border-color: var(--theme-accent);
+  --bs-btn-hover-bg: var(--theme-accent);
+  --bs-btn-hover-border-color: var(--theme-accent);
+  --bs-btn-active-bg: var(--theme-accent);
+  --bs-btn-active-border-color: var(--theme-accent);
+  --bs-btn-disabled-color: var(--theme-accent);
+  --bs-btn-disabled-border-color: var(--theme-accent);
+}
+
+.form-check-input:checked {
+  background-color: var(--theme-accent);
+  border-color: var(--theme-accent);
+}
+
+.form-check-input:focus,
+.form-select:focus {
+  border-color: var(--theme-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent) 20%, transparent);
+}
+
 /* Links */
 a {
   text-decoration: none;
@@ -132,6 +238,81 @@ a {
 a:hover {
   color: var(--theme-primary-hover);
   text-decoration: underline;
+}
+
+/* GNOME/Adwaita-style dialog: off-white card with a thin border and a soft
+   shadow, rather than a pure-white card floating on blur alone. */
+.action-dialog {
+  background: #fafafa;
+  border: 1px solid rgba(0, 0, 0, 0.09);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  width: 100%;
+  max-width: 420px;
+  padding: 1.5rem;
+  animation: dialog-pop 0.16s var(--ease-out);
+}
+
+.dialog-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #1e1e1e;
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.dialog-body {
+  color: #5e5c64;
+  font-size: 0.9rem;
+  margin-bottom: 1.25rem;
+}
+
+.dialog-actions {
+  display: flex;
+  gap: 0.6rem;
+  justify-content: flex-end;
+}
+
+.dialog-btn {
+  padding: 0.55rem 1.1rem;
+  border: 1px solid rgba(0, 0, 0, 0.09);
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  background: #e9e9e8;
+  color: #1e1e1e;
+  cursor: pointer;
+  transition: background 0.15s;
+  min-width: 80px;
+}
+
+.dialog-btn:hover:not(:disabled) {
+  background: #dfdfdd;
+}
+
+.dialog-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dialog-btn-primary {
+  background: var(--theme-primary);
+  color: #fff;
+  border-color: transparent;
+}
+
+.dialog-btn-primary:hover:not(:disabled) {
+  background: var(--theme-primary-hover);
+}
+
+.dialog-btn-danger {
+  background: var(--theme-danger);
+  color: #fff;
+  border-color: transparent;
+}
+
+.dialog-btn-danger:hover:not(:disabled) {
+  background: var(--theme-danger-hover);
 }
 
 /* Modal Styling */
@@ -150,7 +331,7 @@ a:hover {
 }
 
 .glass-modal {
-  border-radius: 24px !important;
+  border-radius: 12px !important;
   background-color: rgba(255, 255, 255, 0.98) !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
@@ -173,7 +354,9 @@ a:hover {
   padding: 1rem 1.25rem;
   font-size: 1.1rem;
   border-radius: 12px;
-  transition: all 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .theme-input:focus {
@@ -187,7 +370,12 @@ a:hover {
   border-color: var(--theme-primary) !important;
   color: white !important;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.12);
-  transition: all 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
 }
 
 .btn-theme-primary:hover:not(:disabled) {
@@ -208,7 +396,12 @@ a:hover {
   border: 1.5px solid #d1d5db !important;
   color: #374151 !important;
   box-shadow: none;
-  transition: all 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
 }
 
 .btn-theme-danger:hover:not(:disabled) {

@@ -497,8 +497,11 @@ onUnmounted(() => {
   0%, 100% { transform: scale(1); opacity: 1; }
   50%       { transform: scale(1.08); opacity: 0.72; }
 }
+@media (prefers-reduced-motion: reduce) {
+  @keyframes pulse { 50% { opacity: 0.72; } }
+}
 .state-icon { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; }
-.error-icon    { background: #fee2e2; color: #ef4444; }
+.error-icon    { background: var(--theme-danger-soft); color: var(--theme-danger); }
 .indexing-icon { background: #fef9ec; color: #d97706; animation: pulse 2s ease-in-out infinite; }
 .state-label { font-size: 0.95rem; font-weight: 600; color: #334155; margin: 0; }
 .state-sub   { font-size: 0.82rem; color: #94a3b8; margin: 0; max-width: 280px; }
@@ -513,16 +516,16 @@ onUnmounted(() => {
 .content-area { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .chip-bar { display: flex; gap: 0.4rem; padding: 0.6rem 0.85rem 0.5rem; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid #f1f5f9; flex-shrink: 0; }
 .chip-bar::-webkit-scrollbar { display: none; }
-.chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.28rem 0.7rem; border-radius: 20px; border: 1.5px solid #e2e8f0; background: #fff; font-size: 0.74rem; font-weight: 600; color: #475569; cursor: pointer; white-space: nowrap; font-family: inherit; transition: background 0.12s, border-color 0.12s, color 0.12s; }
+.chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.28rem 0.7rem; border-radius: 999px; border: 1.5px solid #e2e8f0; background: #fff; font-size: 0.74rem; font-weight: 600; color: #475569; cursor: pointer; white-space: nowrap; font-family: inherit; transition: background 0.12s, border-color 0.12s, color 0.12s; }
 .chip:hover { background: #f8fafc; border-color: #cbd5e1; }
 .chip-active { background: #1e293b; border-color: #1e293b; color: #fff; }
 .chip-active .chip-count { background: rgba(255,255,255,0.18); color: #fff; }
-.chip-count { font-size: 0.67rem; font-weight: 700; background: #f1f5f9; color: #64748b; border-radius: 10px; padding: 0 0.35rem; line-height: 1.6; }
+.chip-count { font-size: 0.67rem; font-weight: 700; background: #f1f5f9; color: #64748b; border-radius: 999px; padding: 0 0.35rem; line-height: 1.6; }
 
 /* ── List view ── */
 .entry-list { display: flex; flex-direction: column; gap: 0.75rem; overflow-y: auto; padding: 0.75rem 1rem; flex: 1; }
 .entry-list--flow { overflow-y: visible; flex: none; }
-.entry-row { -webkit-touch-callout: none; display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; text-align: left; border: 1px solid rgba(113,130,149,0.14); border-radius: 18px; background: #fff; padding: 0.95rem 1rem; cursor: pointer; font-family: inherit; transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease; }
+.entry-row { -webkit-touch-callout: none; display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; text-align: left; border: 1px solid rgba(113,130,149,0.14); border-radius: 16px; background: #fff; padding: 0.95rem 1rem; cursor: pointer; font-family: inherit; transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease; }
 .entry-row:hover, .entry-row.active { border-color: rgba(0,0,0,0.2); box-shadow: 0 10px 24px rgba(71,85,105,0.08); }
 /* .active already shows selection — suppress the native focus ring, which
    differs wildly by browser (red in Firefox, black in Chrome). */
@@ -530,7 +533,7 @@ onUnmounted(() => {
 .entry-row:focus { outline: none; }
 .entry-main { display: flex; align-items: center; gap: 0.9rem; flex: 1; min-width: 0; }
 .entry-side { display: flex; align-items: center; flex-shrink: 0; }
-.entry-icon { width: 42px; height: 42px; display: inline-flex; align-items: center; justify-content: center; border-radius: 14px; font-size: 1.15rem; flex: 0 0 auto; position: relative; }
+.entry-icon { width: 42px; height: 42px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; font-size: 1.15rem; flex: 0 0 auto; position: relative; }
 .entry-icon--thumb { background: #111 !important; padding: 0; overflow: hidden; }
 .entry-thumb { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
 .video-badge { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.35); border-radius: inherit; font-size: 0.85rem; color: rgba(255,255,255,0.9); pointer-events: none; }
@@ -551,9 +554,9 @@ onUnmounted(() => {
 /* ── Grid view (≥ 768 px) — identical to EmbeddedDesktopFiles ── */
 @media (min-width: 768px) {
   .entry-list.grid-view { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 0.2rem; flex: 1; max-height: none; align-content: start; padding: 0.35rem; }
-  .entry-list.grid-view .entry-row { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 0.8rem 0.4rem 0.7rem; gap: 0.5rem; border: 1.5px solid transparent; border-radius: 10px; background: transparent; text-align: center; width: 100%; min-height: unset; transition: background 0.13s ease, border-color 0.13s ease; }
+  .entry-list.grid-view .entry-row { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 0.8rem 0.4rem 0.7rem; gap: 0.5rem; border: 1.5px solid transparent; border-radius: 12px; background: transparent; text-align: center; width: 100%; min-height: unset; transition: background 0.13s ease, border-color 0.13s ease; }
   .entry-list.grid-view .entry-row:hover { background: rgba(241,245,249,0.9); border-color: rgba(0,0,0,0.07); transform: none; box-shadow: none; }
-  .entry-list.grid-view .entry-row.active { background: #dbeafe; border-color: rgba(59,130,246,0.28); transform: none; box-shadow: none; }
+  .entry-list.grid-view .entry-row.active { background: var(--theme-accent-soft); border-color: color-mix(in srgb, var(--theme-accent) 28%, transparent); transform: none; box-shadow: none; }
   .entry-list.grid-view .entry-main { flex-direction: column; align-items: center; gap: 0.5rem; width: 100%; min-width: 0; }
   .entry-list.grid-view .entry-icon { width: 52px; height: 52px; font-size: 1.65rem; border-radius: 12px; flex-shrink: 0; }
   .entry-list.grid-view .entry-name { font-size: 0.69rem; font-weight: 600; text-align: center; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; max-width: 100%; word-break: break-word; }
@@ -566,7 +569,7 @@ onUnmounted(() => {
   z-index: 9999;
   background: #fff;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: 0 8px 24px rgba(71, 85, 105, 0.14);
   padding: 0.3rem;
   min-width: 160px;
@@ -578,7 +581,7 @@ onUnmounted(() => {
   width: 100%;
   padding: 0.5rem 0.75rem;
   border: none;
-  border-radius: 7px;
+  border-radius: 8px;
   background: none;
   font-family: inherit;
   font-size: 0.84rem;
@@ -589,5 +592,5 @@ onUnmounted(() => {
   transition: background 0.1s;
 }
 :global(.ctx-item:hover) { background: #f1f5f9; }
-:global(.ctx-item .bi) { font-size: 0.95rem; color: #2563eb; }
+:global(.ctx-item .bi) { font-size: 0.95rem; color: var(--theme-accent); }
 </style>

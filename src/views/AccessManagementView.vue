@@ -228,7 +228,7 @@ const handleRespond = async (invite: ReceivedInvite, status: 'accepted' | 'rejec
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: #eff6ff;
+  background: var(--theme-accent-soft);
   display: flex;
   align-items: center;
   justify-content: center;

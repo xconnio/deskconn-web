@@ -1048,7 +1048,7 @@ onUnmounted(() => {
     </div>
     </Teleport>
 
-    <DownloadToast v-if="downloadProgress" :progress="downloadProgress" />
+    <DownloadToast :progress="downloadProgress" />
 
     <div v-if="isConnecting" class="connecting-overlay">
       <div class="connecting-spinner"></div>
@@ -1169,7 +1169,7 @@ onUnmounted(() => {
 .overlay-btn {
   padding: 0.4rem 1.1rem;
   border: 1px solid rgba(241, 245, 249, 0.4);
-  border-radius: 0.4rem;
+  border-radius: 6px;
   background: rgba(15, 23, 42, 0.5);
   color: #f1f5f9;
   font-weight: 600;

@@ -542,7 +542,7 @@ function handleKill() {
                 <div class="rm-core-track">
                   <div
                     class="rm-core-fill"
-                    :style="{ width: usage + '%', background: cpuColor(usage) }"
+                    :style="{ transform: `scaleX(${usage / 100})`, background: cpuColor(usage) }"
                   ></div>
                 </div>
                 <span class="rm-core-pct" :style="{ color: cpuColor(usage) }"
@@ -577,7 +577,7 @@ function handleKill() {
             <div class="rm-graph-label">Used · {{ ramUsedPct().toFixed(1) }}%</div>
           </div>
           <div class="rm-bar">
-            <div class="rm-bar-fill rm-bar-fill--blue" :style="{ width: ramUsedPct() + '%' }"></div>
+            <div class="rm-bar-fill rm-bar-fill--blue" :style="{ transform: `scaleX(${ramUsedPct() / 100})` }"></div>
           </div>
           <div class="rm-detail-row">
             <span>Available: {{ formatBytes(info.ram_available) }}</span>
@@ -588,7 +588,7 @@ function handleKill() {
             <div class="rm-bar rm-bar--thin">
               <div
                 class="rm-bar-fill rm-bar-fill--violet"
-                :style="{ width: swapUsedPct() + '%' }"
+                :style="{ transform: `scaleX(${swapUsedPct() / 100})` }"
               ></div>
             </div>
             <span class="rm-swap-val"
@@ -614,7 +614,7 @@ function handleKill() {
           <div class="rm-bar">
             <div
               class="rm-bar-fill rm-bar-fill--violet"
-              :style="{ width: diskUsedPct() + '%' }"
+              :style="{ transform: `scaleX(${diskUsedPct() / 100})` }"
             ></div>
           </div>
           <div class="rm-detail-row">
@@ -752,7 +752,7 @@ function handleKill() {
 }
 
 .rm-nav-item--active {
-  background: #dbeafe;
+  background: var(--theme-accent-soft);
 }
 
 .rm-nav-row {
@@ -776,7 +776,7 @@ function handleKill() {
 
 .rm-nav-spark polyline {
   fill: none;
-  stroke: #3b82f6;
+  stroke: var(--theme-accent);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
@@ -792,8 +792,8 @@ function handleKill() {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  background: #fef2f2;
-  color: #b91c1c;
+  background: var(--theme-danger-soft);
+  color: var(--theme-danger-hover);
   border: 1px solid #fecaca;
   border-radius: 8px;
   padding: 0.4rem 0.6rem;
@@ -812,7 +812,7 @@ function handleKill() {
 .rm-detail {
   background: #fff;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 0.7rem 0.85rem;
 }
 
@@ -845,7 +845,7 @@ function handleKill() {
 }
 
 .rm-value--blue {
-  color: #2563eb;
+  color: var(--theme-accent);
 }
 .rm-value--violet {
   color: #7c3aed;
@@ -891,7 +891,7 @@ function handleKill() {
   display: block;
   width: 34px;
   height: 18px;
-  border-radius: 9px;
+  border-radius: 999px;
   background: #cbd5e1;
   transition: background 0.15s;
   position: relative;
@@ -909,7 +909,7 @@ function handleKill() {
 }
 
 .rm-switch input:checked + .rm-switch-track {
-  background: #3b82f6;
+  background: var(--theme-accent);
 }
 
 .rm-switch input:checked + .rm-switch-track .rm-switch-thumb {
@@ -943,13 +943,13 @@ function handleKill() {
 
 .rm-graph-svg polyline {
   fill: none;
-  stroke: #3b82f6;
+  stroke: var(--theme-accent);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
 
 .rm-graph-svg--blue polyline {
-  stroke: #2563eb;
+  stroke: var(--theme-accent);
 }
 .rm-graph-svg--violet polyline {
   stroke: #7c3aed;
@@ -967,7 +967,7 @@ function handleKill() {
 .rm-bar {
   height: 18px;
   background: #e2e8f0;
-  border-radius: 5px;
+  border-radius: 6px;
   overflow: hidden;
   margin-bottom: 0.4rem;
 }
@@ -980,12 +980,12 @@ function handleKill() {
 
 .rm-bar-fill {
   height: 100%;
-  border-radius: 4px;
-  transition: width 0.4s ease;
+  transform-origin: left;
+  transition: transform 0.4s ease;
 }
 
 .rm-bar-fill--blue {
-  background: #3b82f6;
+  background: var(--theme-accent);
 }
 .rm-bar-fill--violet {
   background: #8b5cf6;
@@ -1015,14 +1015,14 @@ function handleKill() {
   flex: 1;
   height: 14px;
   background: #e2e8f0;
-  border-radius: 3px;
+  border-radius: 4px;
   overflow: hidden;
 }
 
 .rm-core-fill {
   height: 100%;
-  border-radius: 3px;
-  transition: width 0.4s ease;
+  transform-origin: left;
+  transition: transform 0.4s ease;
 }
 
 .rm-core-pct {
@@ -1198,7 +1198,7 @@ function handleKill() {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
+  border-radius: 6px;
   overflow: hidden;
   background: #f1f5f9;
   color: #94a3b8;
@@ -1287,18 +1287,7 @@ function handleKill() {
   border: 1px solid rgba(0, 0, 0, 0.08);
   min-width: 152px;
   padding: 0.3rem;
-  animation: dropdown-pop 0.13s ease;
-}
-
-@keyframes dropdown-pop {
-  from {
-    transform: scale(0.88) translateY(-4px);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1) translateY(0);
-    opacity: 1;
-  }
+  animation: dropdown-pop 0.13s var(--ease-out);
 }
 
 .dropdown-target-label {
@@ -1333,10 +1322,10 @@ function handleKill() {
 }
 
 .dropdown-item-danger {
-  color: #dc2626;
+  color: var(--theme-danger);
 }
 
 .dropdown-item-danger:hover {
-  background: #fef2f2;
+  background: var(--theme-danger-soft);
 }
 </style>

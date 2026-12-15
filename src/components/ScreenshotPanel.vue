@@ -415,7 +415,7 @@ onUnmounted(() => {
 
 .sc-error-icon {
   font-size: 1.6rem;
-  color: #ef4444;
+  color: var(--theme-danger);
 }
 
 .sc-retry-btn {
@@ -454,7 +454,7 @@ onUnmounted(() => {
   flex: 1;
   font-family: monospace;
   font-size: 0.85rem;
-  color: #1d4ed8;
+  color: var(--theme-accent);
   font-weight: 600;
   user-select: all;
 }

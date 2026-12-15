@@ -925,7 +925,7 @@ onUnmounted(() => {
 }
 
 .machine-badge-dot-offline {
-  background: #ef4444;
+  background: var(--theme-danger);
 }
 
 .machine-badge-name {
@@ -952,7 +952,7 @@ onUnmounted(() => {
 }
 
 .dock-icon-focused {
-  outline: 2px solid rgba(59, 130, 246, 0.45);
+  outline: 2px solid color-mix(in srgb, var(--theme-accent-light) 45%, transparent);
   outline-offset: -2px;
 }
 
@@ -1031,7 +1031,7 @@ onUnmounted(() => {
   padding: 0.4rem;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
   z-index: 2100;
 }
@@ -1052,7 +1052,7 @@ onUnmounted(() => {
   width: 100%;
   border: none;
   background: transparent;
-  border-radius: 7px;
+  border-radius: 8px;
   padding: 0.4rem 0.5rem;
   font-family: inherit;
   font-size: 0.8rem;
@@ -1067,7 +1067,7 @@ onUnmounted(() => {
 }
 
 .dock-popover-row-active {
-  background: #dbeafe;
+  background: var(--theme-accent-soft);
 }
 
 .dock-popover-icon {
@@ -1106,7 +1106,7 @@ onUnmounted(() => {
   justify-content: center;
   width: 18px;
   height: 18px;
-  border-radius: 5px;
+  border-radius: 6px;
   color: #94a3b8;
   font-size: 0.85rem;
   flex-shrink: 0;
@@ -1116,8 +1116,8 @@ onUnmounted(() => {
 }
 
 .dock-popover-close:hover {
-  background: #fee2e2;
-  color: #dc2626;
+  background: var(--theme-danger-soft);
+  color: var(--theme-danger);
 }
 
 .dock-popover-new {
@@ -1128,16 +1128,16 @@ onUnmounted(() => {
 }
 
 .dock-popover-quit {
-  color: #dc2626;
+  color: var(--theme-danger);
 }
 
 .dock-popover-quit:hover {
-  background: #fee2e2;
+  background: var(--theme-danger-soft);
 }
 
 .dock-popover-icon-quit {
-  background: #fee2e2;
-  color: #dc2626;
+  background: var(--theme-danger-soft);
+  color: var(--theme-danger);
 }
 
 /* Mobile bottom nav — machine/windows/profile switcher only, evenly spaced,
@@ -1235,13 +1235,13 @@ onUnmounted(() => {
   justify-content: center;
   width: 56px;
   height: 56px;
-  border-radius: 14px;
+  border-radius: 12px;
   font-size: 1.7rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 .desktop-icon-focused .desktop-icon-glyph {
-  outline: 2px solid rgba(59, 130, 246, 0.7);
+  outline: 2px solid color-mix(in srgb, var(--theme-accent-light) 70%, transparent);
   outline-offset: 2px;
 }
 

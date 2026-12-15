@@ -1853,7 +1853,7 @@ onUnmounted(() => {
   padding: 0.35rem;
   background: #fff;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2);
 }
 .files-menu-item {
@@ -2337,7 +2337,7 @@ onUnmounted(() => {
   font-size: 0.82rem;
   font-weight: 600;
   padding: 0.55rem 0.9rem;
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.25);
   z-index: 3000;
 }
