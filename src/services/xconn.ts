@@ -2,7 +2,7 @@
 import { markRaw, type Raw } from 'vue'
 import {
   AnonymousAuthenticator,
-  CBORSerializer,
+  MsgPackSerializer,
   CryptoSignAuthenticator,
   WAMPCRAAuthenticator,
   WebTransportConnection,
@@ -16,7 +16,7 @@ import {
 } from '@xconnio/xconn'
 export {
   ApplicationError,
-  CBORSerializer,
+  MsgPackSerializer,
   CryptoSignAuthenticator,
   WAMPCRAAuthenticator,
 } from '@xconnio/xconn'
@@ -124,7 +124,7 @@ class OwnedSession {
   async openSession(realm: string, authenticator: ClientAuthenticator) {
     if (!this.transport) throw new Error('This session does not support additional relay sessions')
     return new OwnedSession(
-      await this.transport.openSession(realm, { authenticator, serializer: new CBORSerializer() }),
+      await this.transport.openSession(realm, { authenticator, serializer: new MsgPackSerializer() }),
       this.transport,
     )
   }
@@ -182,7 +182,7 @@ export async function connectTransport(
   try {
     const session = await transport.openSession(realm, {
       authenticator,
-      serializer: new CBORSerializer(),
+      serializer: new MsgPackSerializer(),
     })
     return new OwnedSession(session, transport, () => transport.close())
   } catch (error) {
