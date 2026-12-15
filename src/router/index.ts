@@ -73,6 +73,11 @@ const router = createRouter({
       path: '/machine/:realm/files',
       name: 'desktop-files',
       component: () => import('../views/DesktopFilesView.vue'),
+      props: (route) => ({
+        realm: String(route.params.realm),
+        initialPath: typeof route.query.path === 'string' ? route.query.path : undefined,
+        focused: true,
+      }),
       meta: { requiresAuth: true },
     },
     {

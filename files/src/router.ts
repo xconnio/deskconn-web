@@ -13,11 +13,11 @@ const router = createRouter({
     { path: '/', name: 'home', component: MachinesView, meta: { requiresAuth: true } },
     { path: '/login', name: 'login', component: SignInView, meta: { requiresGuest: true } },
     { path: SIGN_IN_PATH, name: 'signin', component: SignInView, meta: { requiresGuest: true } },
-    // A machine's files.
+    // A machine's files: App.vue shows them, in a tab that outlives the route.
     {
       path: '/machine/:realm',
       name: 'desktop-launcher',
-      component: () => import('@/views/DesktopFilesView.vue'),
+      component: { render: () => null },
       meta: { requiresAuth: true },
     },
   ],

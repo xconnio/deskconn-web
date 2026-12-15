@@ -118,6 +118,8 @@ const windowMobile = inject(floatingWindowMobileKey, null)
 // Inside a window, settings live in the titlebar's burger menu instead of the gear button.
 const menuHostRef = inject(floatingWindowMenuKey, null)
 const menuTarget = computed(() => menuHostRef?.value ?? null)
+// Only the desktop has a Text Editor to open files with; a page of its own just previews them.
+const inWindow = !!menuHostRef
 const appBarTarget = computed(() => (windowMobile?.value ? actionsHostRef?.value ?? null : null))
 
 const session = shallowRef<Session | null>(null)
@@ -1692,7 +1694,7 @@ onUnmounted(() => {
       <template v-if="!actionSheetEntry.is_dir && !actionSheetEntry.is_symlink">
         <button class="dropdown-item" @click="openActionSheetEntry">
           <i class="bi" :class="getFilePreviewType(actionSheetEntry.name) !== 'none' ? 'bi-eye' : 'bi-download'"></i>
-          {{ getFilePreviewType(actionSheetEntry.name) !== 'none' ? 'Open' : 'Download' }}
+          {{ getFilePreviewType(actionSheetEntry.name) !== 'none' ? (inWindow ? 'Open' : 'Preview') : 'Download' }}
         </button>
         <button
           v-if="getFilePreviewType(actionSheetEntry.name) !== 'none'"
@@ -1702,7 +1704,7 @@ onUnmounted(() => {
           <i class="bi bi-download"></i>Download
         </button>
       </template>
-      <button v-if="!actionSheetEntry.is_symlink" class="dropdown-item" @click="openActionSheetEntryInTextEditor">
+      <button v-if="inWindow && !actionSheetEntry.is_symlink" class="dropdown-item" @click="openActionSheetEntryInTextEditor">
         <i class="bi bi-file-earmark-code"></i>Open with Text Editor
       </button>
       <div
