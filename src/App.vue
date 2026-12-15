@@ -90,16 +90,10 @@ function handleBeforeUnload(e: BeforeUnloadEvent) {
 const isDesktopView = computed(() => route.name === 'desktop-launcher')
 const hasDarkBackground = computed(() => isDesktopView.value || route.name === 'home')
 
-// Hidden wherever an OverviewGrid page (Machines, Open Windows) is already
-// showing its own close/back button — the two would sit in the same corner.
-// Machines only has one when reached from an open session; Open Windows
-// always does.
+// Only on Machines: not over a sign-in approval or a page of files. Nor on Machines opened from
+// a session, whose own close button sits in the same corner, and whose dock has a Profile icon.
 const showAccountBtn = computed(
-  () =>
-    authStore.isAuthenticated &&
-    !isDesktopView.value &&
-    route.name !== 'desktop-windows' &&
-    !(route.name === 'home' && machinesOverviewReturnRealm.value),
+  () => authStore.isAuthenticated && route.name === 'home' && !machinesOverviewReturnRealm.value,
 )
 
 // Resets the tab title when leaving all desktop sessions (DesktopSessionHost sets it while active).
