@@ -219,8 +219,10 @@ describe('terminal sessions', () => {
     machine.hang = true
     const abort = new AbortController()
     const attach = openTerminal(session, 'realm', { op: 'attach', session: 's1' }, abort.signal)
+    const list = listTerminals(session, 'realm', abort.signal)
     abort.abort()
     await expect(attach).rejects.toThrow('cancelled')
+    await expect(list).rejects.toThrow('cancelled')
     machine.hang = false
   })
 

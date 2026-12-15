@@ -7,7 +7,6 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { type Session } from '@/services/xconn'
 import { useSessionCacheStore } from '@/stores/sessionCache'
-import { encryptedCall } from '@/utils/encryptedCall'
 import { floatingWindowToolbarKey } from '@/composables/floatingWindowToolbar'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import type { CloseConfirm } from '@/composables/useWindowManager'
@@ -591,19 +590,21 @@ function closeTab(id: number, end = true) {
   void switchTab(remaining[Math.min(idx, remaining.length - 1)]!.id)
 }
 
-// Mirrors GNOME Terminal: only warn when something other than the shell
-// itself owns the pty's foreground (a running command, an ssh session, ...).
-async function isTabBusy(tab: TabState): Promise<boolean> {
-  // ponytail: deskconnd's shell.isbusy only knows plain shells, so closing a persistent
-  // session with a command running isn't warned about until it knows those too.
-  if (!tab.session || !tab.shellId || tab.persistent) return false
+const BUSY_CHECK_TIMEOUT_MS = 3_000
+
+// Mirrors GNOME Terminal: only warn when something other than the shell itself has the
+// terminal (a running command, an ssh session, ...). Only persistent sessions can tell.
+async function anyBusy(candidates: TabState[]): Promise<boolean> {
+  const checked = candidates.filter((t) => t.persistent && t.shellId)
+  const session = checked.find((t) => t.session)?.session
+  if (!session) return false
   try {
-    return await encryptedCall<boolean>(
-      tab.session, props.realm, 'com.deskconn.shell.isbusy', tab.shellId)
+    const ids = new Set(checked.map((t) => t.shellId))
+    const sessions = await listTerminals(session, props.realm, AbortSignal.timeout(BUSY_CHECK_TIMEOUT_MS))
+    return sessions.some((s) => s.busy && ids.has(s.id))
   } catch (err) {
-    // Fails open (no warning) rather than blocking the close — but log it,
-    // since a stale deskconnd without this RPC fails silently the same way.
-    console.warn('shell.isbusy failed, assuming not busy:', err)
+    // Fails open (no warning) rather than blocking the close.
+    console.warn('terminal: could not tell if busy, assuming not:', err)
     return false
   }
 }
@@ -627,7 +628,7 @@ const closeConfirmTitle = computed(() => {
 async function requestCloseTab(id: number) {
   const tab = tabs.value.find(t => t.id === id)
   if (!tab) return
-  if (await isTabBusy(tab)) {
+  if (await anyBusy([tab])) {
     pendingClose.value = { kind: 'tab', tab }
     return
   }
@@ -638,8 +639,7 @@ async function requestCloseTab(id: number) {
 // sessions; it going away otherwise (see onUnmounted) only detaches from them.
 let closing = false
 async function requestClose(confirm?: CloseConfirm): Promise<boolean> {
-  const busy = await Promise.all(tabs.value.map((t) => isTabBusy(t)))
-  closing = !busy.some(Boolean)
+  closing = !(await anyBusy(tabs.value))
     || await (confirm
       ? confirm('Close this terminal window?', runningProcessMessage)
       : new Promise<boolean>((resolve) => { pendingClose.value = { kind: 'window', resolve } }))
