@@ -1,4 +1,4 @@
-import { ClientConfig, CBORSerializer, type ClientAuthenticator } from '@/services/xconn'
+import { ClientConfig, MsgPackSerializer, type ClientAuthenticator } from '@/services/xconn'
 
 import { wampService, type WampSession } from './wamp'
 import type { Desktop, DesktopInvite, DesktopUserAccess, ReceivedInvite } from '../types'
@@ -226,7 +226,7 @@ export const authService = {
       procedureWebRTCOffer,
       topicAnswererOnCandidate,
       topicOffererOnCandidate,
-      new CBORSerializer(),
+      new MsgPackSerializer(),
       authenticator,
       session,
       iceServers,

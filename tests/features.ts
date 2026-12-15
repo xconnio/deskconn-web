@@ -1,4 +1,4 @@
-import { AnonymousAuthenticator, CBORSerializer } from '@xconnio/xconn'
+import { AnonymousAuthenticator, MsgPackSerializer } from '@xconnio/xconn'
 import { ClientConfig, connectTransport, connectWAMP } from '../src/services/xconn'
 import { requestRange, uploadFile } from '../src/services/fileStream'
 import { openShell } from '../src/services/shellStream'
@@ -123,7 +123,7 @@ export async function exercise(fixture: Record<string, string>) {
         'offer',
         'to-provider',
         'to-client',
-        new CBORSerializer(),
+        new MsgPackSerializer(),
         new AnonymousAuthenticator(),
         routed,
         [],

@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { AnonymousAuthenticator, CBORSerializer, Result } from '@xconnio/xconn'
+import { AnonymousAuthenticator, MsgPackSerializer, Result } from '@xconnio/xconn'
 import { ClientConfig, connectTransport, connectWAMP } from '../src/services/xconn'
 
 function check(value: unknown, message: string): asserts value {
@@ -63,7 +63,7 @@ export async function exercise(server: Record<string, string>) {
         'offer',
         'to-provider',
         'to-client',
-        new CBORSerializer(),
+        new MsgPackSerializer(),
         new AnonymousAuthenticator(),
         routed,
         [],

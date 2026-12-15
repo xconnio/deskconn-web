@@ -1,6 +1,6 @@
 import {
   AnonymousAuthenticator,
-  CBORSerializer,
+  MsgPackSerializer,
   CryptoSignAuthenticator,
   TicketAuthenticator,
   WebRTCConnection,
@@ -55,7 +55,7 @@ export async function connect(): Promise<WebTransportConnection> {
 }
 
 export function join(transport: WebTransportConnection, realm: string, authenticator: ClientAuthenticator) {
-  return transport.openSession(realm, { authenticator, serializer: new CBORSerializer() })
+  return transport.openSession(realm, { authenticator, serializer: new MsgPackSerializer() })
 }
 
 export const ticketLogin = (shareId: string, ticket: string) => new TicketAuthenticator(shareId, ticket, {})
@@ -76,7 +76,7 @@ export async function connectDirect(
   try {
     return await WebRTCConnection.connect(signaling, realm, {
       authenticator,
-      serializer: new CBORSerializer(),
+      serializer: new MsgPackSerializer(),
       offerProcedure: 'com.deskconn.webrtc.offer',
       // Named by who receives them: the machine (answerer) gets ours.
       localCandidatesTopic: 'com.deskconn.webrtc.answerer.on_candidate',
