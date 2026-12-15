@@ -1,17 +1,34 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { SHARE_URL } from '../config'
-import { rememberReturnPath } from '../router'
+import { FILES_URL, SHARE_URL } from '../config'
+import { rememberReturnPath } from '../router/returnPath'
 import { authService } from '../services/authService'
 import { useAuthStore } from '../stores/auth'
 import { errorMessage } from '../utils/errorMessage'
 
-// Signs the share site (share.deskconn.com) in, as OAuth's authorization code with PKCE: it sent
-// sha256 of a secret only it holds, and gets back a one-time code it redeems with that secret and
-// its key. The code goes only to SHARE_URL, never to an address from the link, in the fragment so
-// no server logs it: a link someone else made gets them nothing. Only on a click, naming the
-// account: a page that opens this link can't sign the share site in unnoticed, or as the wrong user.
+// Signs a site of ours in: the share site (share.deskconn.com) or the files site
+// (files.deskconn.com), as OAuth's authorization code with PKCE. It sent sha256 of a secret only it
+// holds, and gets back a one-time code it redeems with that secret and its key. The code goes only
+// to the site's configured address, never to one from the link, in the fragment so no server logs
+// it: a link someone else made gets them nothing. Only on a click, naming the account: a page that
+// opens this link can't sign the site in unnoticed, or as the wrong user.
+const props = defineProps<{ app: 'share' | 'files' }>()
+
+const SITES = {
+  share: {
+    name: 'Deskconn Share',
+    url: SHARE_URL,
+    access: 'It will see the files and secrets shared with this account.',
+  },
+  files: {
+    name: 'Deskconn Files',
+    url: FILES_URL,
+    access: 'It will be able to open and change the files on this account’s machines, and nothing else.',
+  },
+}
+const site = computed(() => SITES[props.app])
+
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
@@ -20,12 +37,12 @@ const busy = ref(false)
 const challenge = String(route.query.challenge ?? '')
 const state = String(route.query.state ?? '')
 const valid = /^[A-Za-z0-9_-]{43}$/.test(challenge) && /^[A-Za-z0-9_-]{16,64}$/.test(state)
-// Computed: a fresh load (always, coming from the share site) learns it's standalone only once
+// Computed: a fresh load (always, coming from the site) learns it's standalone only once
 // autoLogin() has read the stored login.
 const requestError = ref('')
 const error = computed(() => {
-  if (!valid) return 'This sign-in link is incomplete. Start again from Deskconn Share.'
-  // A standalone login has no Deskconn account to sign the share site in with.
+  if (!valid) return `This sign-in link is incomplete. Start again from ${site.value.name}.`
+  // A standalone login has no Deskconn account to sign the site in with.
   if (authStore.standalone) {
     return 'You are signed in to a standalone machine. Sign in with a Deskconn account instead.'
   }
@@ -38,9 +55,9 @@ const handleContinue = async () => {
   busy.value = true
   requestError.value = ''
   try {
-    const result = await authService.authorizeShareLogin(session, challenge)
+    const result = await authService.authorizeSiteSignIn(session, challenge, props.app)
     const back = new URLSearchParams({ code: result.args[0].code, state })
-    location.replace(`${SHARE_URL}/signin#${back}`)
+    location.replace(`${site.value.url}/signin#${back}`)
   } catch (e: unknown) {
     requestError.value = errorMessage(e)
     busy.value = false
@@ -63,17 +80,16 @@ const handleOtherAccount = async () => {
     <div class="col-12 col-sm-10 col-md-6 col-lg-4">
       <div class="card shadow-lg border-0 fade-in-up">
         <div class="card-body p-4 p-md-5 text-center">
-          <h3 class="card-title fw-bold mb-3">Deskconn Share</h3>
+          <h3 class="card-title fw-bold mb-3">{{ site.name }}</h3>
           <div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
           <template v-else>
             <p>
-              Sign in to Deskconn Share as
+              Sign in to {{ site.name }} as
               <strong>{{ authStore.user?.email ?? authStore.user?.name }}</strong
               >?
             </p>
             <p class="text-muted small">
-              It will see the files and secrets shared with this account. Close this tab if you
-              didn't start this sign-in yourself.
+              {{ site.access }} Close this tab if you didn't start this sign-in yourself.
             </p>
           </template>
           <!-- Kept under an error the link survives: Continue can be tried again. -->

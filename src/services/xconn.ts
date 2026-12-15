@@ -1,6 +1,7 @@
 /** App transport ownership and compatibility with DeskConn's RPC call sites. */
 import { markRaw, type Raw } from 'vue'
 import {
+  AnonymousAuthenticator,
   CBORSerializer,
   CryptoSignAuthenticator,
   WAMPCRAAuthenticator,
@@ -198,6 +199,15 @@ export function connectWebTransportCRA(
   hashes?: WebTransportCertHash[],
 ) {
   return connectTransport(url, realm, new WAMPCRAAuthenticator(authId, secret), hashes)
+}
+
+export function connectWebTransportAnonymous(
+  url: string,
+  realm: string,
+  authId: string,
+  hashes?: WebTransportCertHash[],
+) {
+  return connectTransport(url, realm, new AnonymousAuthenticator(authId, {}), hashes)
 }
 
 export function connectWebTransportCryptosign(

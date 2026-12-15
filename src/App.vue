@@ -2,11 +2,10 @@
 import { onMounted, onUnmounted, computed, ref, watch, nextTick, defineAsyncComponent } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
-import { machinesOverviewReturnRealm, rememberReturnPath } from './router/index'
+import { machinesOverviewReturnRealm } from './router/index'
+import { useAccountSession } from './composables/useAccountSession'
 import { machineSlideDir, MACHINE_SLIDE_MS } from './router/navigation'
-import { STANDALONE_REALM } from './config'
 import { useAuthStore } from './stores/auth'
-import { useMachinesStore } from './stores/machines'
 import { useDesktopSessionsStore } from './stores/desktopSessions'
 import { useSessionCacheStore } from './stores/sessionCache'
 import { useAccountPanelStore } from './stores/accountPanel'
@@ -19,7 +18,6 @@ const DesktopSessionHost = defineAsyncComponent(() => import('./components/Deskt
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
-const machinesStore = useMachinesStore()
 const desktopSessionsStore = useDesktopSessionsStore()
 const sessionCacheStore = useSessionCacheStore()
 const accountPanelStore = useAccountPanelStore()
@@ -109,51 +107,10 @@ watch(activeRealm, (realm) => {
   if (!realm) document.title = 'Deskconn'
 })
 
-watch(
-  () => [authStore.session, authStore.standalone] as const,
-  ([session, standalone]) => {
-    if (standalone) {
-      machinesStore.setStandaloneMachine(new URL(standalone.url).host, STANDALONE_REALM)
-      return
-    }
-    if (session) {
-      machinesStore.fetchMachines(session)
-      return
-    }
+useAccountSession(router)
 
-    machinesStore.clearMachines()
-    desktopSessionsStore.reset()
-  },
-  { immediate: true },
-)
-
-onMounted(async () => {
+onMounted(() => {
   window.addEventListener('beforeunload', handleBeforeUnload)
-
-  try {
-    const success = await authStore.autoLogin()
-    if (success) {
-      if (
-        router.currentRoute.value.path === '/login' ||
-        router.currentRoute.value.path === '/register'
-      ) {
-        router.push('/')
-      }
-    } else if (router.currentRoute.value.meta.requiresAuth) {
-      // No stored principal, or it was expired/deleted (autoLogin already
-      // cleared it) — a route that requires auth was only reachable because
-      // `user` was optimistically loaded from stale localStorage at store
-      // creation, before this real check ran.
-      rememberReturnPath(router.currentRoute.value.fullPath)
-      router.push('/login')
-    }
-  } catch (err) {
-    console.error('Auto-login failed', err)
-    authStore.logout()
-    if (router.currentRoute.value.path !== '/login') {
-      router.push('/login')
-    }
-  }
 })
 
 onUnmounted(() => {

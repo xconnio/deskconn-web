@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { takeReturnPath } from '../router'
+import { takeReturnPath } from '../router/returnPath'
 import VOtpInput from 'vue3-otp-input'
 import { useAuthStore } from '../stores/auth'
 import { errorMessage } from '../utils/errorMessage'

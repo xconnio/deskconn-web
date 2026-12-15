@@ -9,6 +9,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useCapabilitiesStore } from '@/stores/capabilities'
 import { useEntryNavigation } from '@/composables/useEntryNavigation'
 import EmbeddedIndexedFiles from '@/components/EmbeddedIndexedFiles.vue'
+import { filesOnlyKey } from '@/composables/filesOnly'
 import { floatingWindowActionsKey, floatingWindowMenuKey, floatingWindowMobileKey, floatingWindowToolbarKey } from '@/composables/floatingWindowToolbar'
 import type { FileBrowseResult, FileEntry } from '@/types'
 import { parseFileEntry, createFileBrowser } from '@/utils/fileBrowse'
@@ -944,8 +945,11 @@ function startRename() {
   })
 }
 
-// Owners and admins may share a machine's files, when signed in with a Deskconn account.
+// Owners and admins may share a machine's files, when signed in with a Deskconn account: not on
+// the files site, whose key can't create shares.
+const filesOnly = inject(filesOnlyKey, false)
 const shareMachine = computed(() => {
+  if (filesOnly) return null
   const desktop = useMachinesStore().desktops.find((d) => d.realm === props.realm)
   const canShare = desktop?.authid && (desktop.role === 'owner' || desktop.role === 'admin')
   return canShare && useAuthStore().session ? desktop : null

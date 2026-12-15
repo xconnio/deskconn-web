@@ -221,7 +221,7 @@ export const useAuthStore = defineStore('auth', () => {
     userDetails: User,
     principalPrivateKey: string,
     principalPublicKey: string,
-    principalExpiresAt: number | undefined,
+    principalExpiresAt: number | null | undefined,
   ) {
     const userId = userDetails.id
 
@@ -272,6 +272,19 @@ export const useAuthStore = defineStore('auth', () => {
 
     pendingLoginUsername.value = null
     pendingLoginPassword.value = null
+  }
+
+  // Signs in with a key granted elsewhere: the files site's, signed in through the web app.
+  // expiresAt: ISO; null, never.
+  async function signInWithKey(email: string, privateKey: string, publicKey: string, expiresAt: string | null) {
+    const { session: s, result } = await authService.autoLogin(email, privateKey)
+    const userDetails = result.args[0]
+    if (!userDetails || !userDetails.id) {
+      await s.leave()
+      throw new Error('Invalid user details received')
+    }
+    await completeAuthSession(userDetails, privateKey, publicKey, expiresAt ? Date.parse(expiresAt) : null)
+    session.value = s
   }
 
   async function getStoredCreds(storagePrefix: string) {
@@ -574,6 +587,7 @@ export const useAuthStore = defineStore('auth', () => {
     standalone,
     login,
     loginStandalone,
+    signInWithKey,
     verifyLoginOtp,
     register,
     verifyAccount,

@@ -6,6 +6,9 @@ import VerifyView from '../views/VerifyView.vue'
 import MachinesOverview from '../components/MachinesOverview.vue'
 import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
+import { rememberReturnPath } from './returnPath'
+
+export { rememberReturnPath, takeReturnPath } from './returnPath'
 
 const router = createRouter({
   history: createWebHistory('/'),
@@ -49,7 +52,15 @@ const router = createRouter({
     {
       path: '/share/authorize',
       name: 'share-authorize',
-      component: () => import('../views/ShareAuthorizeView.vue'),
+      component: () => import('../views/SiteAuthorizeView.vue'),
+      props: { app: 'share' },
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/files/authorize',
+      name: 'files-authorize',
+      component: () => import('../views/SiteAuthorizeView.vue'),
+      props: { app: 'files' },
       meta: { requiresAuth: true },
     },
     {
@@ -94,30 +105,6 @@ export function requestMachinesPicker() {
 // a machine, clicking the Machines button) would immediately bounce right
 // back into whatever machine is currently the last-used one.
 let hasResolvedHome = false
-
-// Where a logged-out user was headed (e.g. a CLI login approval link), to come back to
-// once they log in. Kept 10 minutes, as long as a CLI login lasts, so a leftover one
-// doesn't send a later login to an old page.
-const RETURN_PATH_KEY = 'deskconn-return-path'
-const RETURN_PATH_TTL_MS = 10 * 60 * 1000
-
-export function rememberReturnPath(path: string) {
-  sessionStorage.setItem(RETURN_PATH_KEY, JSON.stringify({ path, at: Date.now() }))
-}
-
-export function takeReturnPath(): string {
-  const saved = sessionStorage.getItem(RETURN_PATH_KEY)
-  sessionStorage.removeItem(RETURN_PATH_KEY)
-  let path = ''
-  try {
-    const { path: p, at } = JSON.parse(saved ?? '{}')
-    if (typeof p === 'string' && Date.now() - at < RETURN_PATH_TTL_MS) path = p
-  } catch {
-    // Not ours, or from before it carried a time: ignore it.
-  }
-  // Only paths inside the app, never an absolute or protocol-relative URL.
-  return path.startsWith('/') && !path.startsWith('//') ? path : '/'
-}
 
 // The desktop MachinesOverview was navigated away from, if any — lets it show
 // a close/back-to-desktop control instead of always being a dead-end page.

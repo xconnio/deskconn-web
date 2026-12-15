@@ -5,4 +5,5 @@ export const CONFIG_DEFAULTS = {
   REGISTRATION_AUTHID: 'deskconn-web-app',
   REGISTRATION_PRIVATE_KEY: '',
   SHARE_URL: 'https://share.deskconn.com',
+  FILES_URL: 'https://files.deskconn.com',
 }
