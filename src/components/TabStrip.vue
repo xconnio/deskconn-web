@@ -255,8 +255,11 @@ function onTabDragStart(tab: TabStripTab, e: DragEvent) {
 }
 .tab-close:hover { opacity: 1 !important; background: rgba(255, 255, 255, 0.15); }
 
+/* width as well as flex-basis: Firefox sizes a strip that hugs its tabs (the files site's) by
+   width alone, and comes out too narrow for them. */
 .tab-scroll-btn {
   flex: 0 0 28px;
+  width: 28px;
   height: 32px;
   padding: 0;
   background: transparent;
@@ -279,6 +282,7 @@ function onTabDragStart(tab: TabStripTab, e: DragEvent) {
 
 .tab-add {
   flex: 0 0 28px;
+  width: 28px;
   height: 32px;
   background: transparent;
   border: none;
