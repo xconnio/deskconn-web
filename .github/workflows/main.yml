@@ -34,5 +34,11 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Build
+      - name: Build web
         run: npm run build-only
+
+      - name: Build share
+        run: npm run share:build
+
+      - name: Build files
+        run: npm run files:build
