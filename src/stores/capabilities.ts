@@ -24,8 +24,9 @@ export interface Capability {
 export const useCapabilitiesStore = defineStore('capabilities', () => {
   const sessionCacheStore = useSessionCacheStore()
 
-  /** Per realm; missing until fetched, or for a deskconnd too old to have capabilities. */
-  const byRealm = ref<Record<string, Capability[]>>({})
+  /** Per realm: missing until the machine answers, null if its deskconnd is too old to have
+   * capabilities. */
+  const byRealm = ref<Record<string, Capability[] | null>>({})
 
   async function fetch(realm: string) {
     const session = await sessionCacheStore.acquire(realm)
@@ -35,7 +36,8 @@ export const useCapabilitiesStore = defineStore('capabilities', () => {
         (await encryptedCall<Capability[]>(session, realm, PROCEDURE_LIST)) ?? []
     } catch {
       // Older deskconnd without capabilities: every app stays available.
-      delete byRealm.value[realm]
+      // One that has listed them before just failed this time: keep that list.
+      byRealm.value[realm] ??= null
     }
   }
 
@@ -59,10 +61,11 @@ export const useCapabilitiesStore = defineStore('capabilities', () => {
 
   /** For apps served outside deskconnd (media-app's Pictures, Videos, Documents): only
    * shown while the machine lists them as enabled, i.e. while their process runs. Older
-   * machines, without capabilities, serve them themselves. */
+   * machines, without capabilities, serve them themselves. Not before the machine has
+   * answered, or they'd show for a moment on one without them. */
   function isListed(realm: string, id: string): boolean {
     const list = byRealm.value[realm]
-    return !list || (list.find((c) => c.id === id)?.enabled ?? false)
+    return list === null || (list?.find((c) => c.id === id)?.enabled ?? false)
   }
 
   /** The app's key exchange; undefined on older machines, which serve every app with
