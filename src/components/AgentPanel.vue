@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { Session as WampSession } from '@/services/xconn'
+import ConfirmDialog from './ConfirmDialog.vue'
 import GitFolderPicker from './GitFolderPicker.vue'
 import { useSessionCacheStore } from '../stores/sessionCache'
 import { useSessionEncryptionStore } from '../stores/sessionEncryption'
@@ -34,7 +35,7 @@ const emit = defineEmits<{
 const sessionCacheStore = useSessionCacheStore()
 const sessionEncryptionStore = useSessionEncryptionStore()
 
-// deskconnd's <agent>.project.list and <agent>.session.list, shared with `desk agent`.
+// deskconnd's <agent>.project.list, <agent>.session.list and <agent>.session.delete, shared with `desk agent`.
 interface Project {
   path: string
   sessions: number
@@ -123,6 +124,41 @@ async function loadSessions(project: Project, loadingFlag = loadingMore) {
   }
 }
 
+const pendingDelete = ref<Session | null>(null)
+const deletingId = ref<string | null>(null)
+// Shown on the session itself: the list can be scrolled away from its top.
+const deleteError = ref<{ id: string; text: string } | null>(null)
+
+const deleteMessage = computed(() => {
+  const s = pendingDelete.value
+  return s ? `"${s.title || 'Untitled session'}" (${current.value?.label}, ${s.session_id}) will be permanently deleted from this machine.` : ''
+})
+
+async function deleteSession() {
+  const session = pendingDelete.value
+  const agent = current.value
+  const project = selected.value
+  pendingDelete.value = null
+  if (!session || !agent || !project) return
+  deletingId.value = session.session_id
+  deleteError.value = null
+  try {
+    // The machine refuses one that's open in its agent.
+    await call(`com.deskconn.${agent.id}.session.delete`, { path: project.path, session_id: session.session_id })
+    project.sessions--
+    if (selected.value?.path !== project.path || agent.id !== current.value?.id) return
+    sessions.value = sessions.value.filter((s) => s.session_id !== session.session_id)
+    // The next page starts one earlier now.
+    loaded.value = Math.max(loaded.value - 1, 0)
+    // A directory without sessions is no longer listed.
+    if (project.sessions <= 0) await loadProjects()
+  } catch (e) {
+    deleteError.value = { id: session.session_id, text: formatDesktopError(e) }
+  } finally {
+    deletingId.value = null
+  }
+}
+
 // A folder picker for starting a session in a directory that has none yet.
 const picker = shallowRef<{ session: WampSession; keys: EncryptionKeys } | null>(null)
 
@@ -158,6 +194,7 @@ function ago(iso: string): string {
 watch(() => current.value?.id, () => {
   projects.value = []
   sessions.value = []
+  pendingDelete.value = null
   loadProjects()
 }, { immediate: true })
 
@@ -228,7 +265,17 @@ watch([() => current.value?.id, () => selected.value?.path], ([initialAgent, ini
             <button class="cp-resume" @click="emit('resume-agent', current!.id, selected!.path, s.session_id)">
               <i class="bi bi-play-fill"></i> Resume
             </button>
+            <button
+              class="cp-resume cp-delete"
+              :disabled="deletingId !== null"
+              @click="pendingDelete = s"
+            >
+              <i class="bi bi-trash"></i> {{ deletingId === s.session_id ? 'Deleting…' : 'Delete' }}
+            </button>
           </header>
+          <div v-if="deleteError?.id === s.session_id" class="cp-error">
+            <i class="bi bi-exclamation-triangle"></i> {{ deleteError.text }}
+          </div>
           <div v-for="(m, i) in s.messages" :key="i" class="cp-msg" :class="`cp-msg--${m.role}`">
             <span class="cp-msg-role">{{ m.role === 'user' ? 'You' : current?.label }}</span>
             <p>{{ m.text }}</p>
@@ -245,6 +292,15 @@ watch([() => current.value?.id, () => selected.value?.path], ([initialAgent, ini
       </section>
     </template>
   </div>
+  <!-- Inside .cp-container so it covers the app only, not the window's title bar. -->
+  <ConfirmDialog
+    :open="!!pendingDelete"
+    title="Delete session?"
+    :message="deleteMessage"
+    confirm-label="Delete"
+    @confirm="deleteSession"
+    @cancel="pendingDelete = null"
+  />
   </div>
   <!-- Outside .cp-container so the backdrop covers the whole window, not just the container. -->
   <GitFolderPicker
@@ -264,6 +320,7 @@ watch([() => current.value?.id, () => selected.value?.path], ([initialAgent, ini
 }
 
 .cp-container {
+  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -423,9 +480,9 @@ watch([() => current.value?.id, () => selected.value?.path], ([initialAgent, ini
 }
 
 .cp-error {
-  background: #3b1d1d;
-  color: #fca5a5;
-  border: 1px solid #7f1d1d;
+  background: color-mix(in srgb, var(--theme-danger-light) 12%, transparent);
+  color: var(--theme-danger-light);
+  border: 1px solid color-mix(in srgb, var(--theme-danger-light) 35%, transparent);
   border-radius: 8px;
   padding: 0.4rem 0.6rem;
   font-size: 0.75rem;
@@ -468,6 +525,21 @@ watch([() => current.value?.id, () => selected.value?.path], ([initialAgent, ini
 
 .cp-resume:hover {
   background: color-mix(in srgb, var(--cp-accent) 85%, #000);
+}
+
+/* Resume's button, in the theme's red. */
+.cp-delete {
+  background: var(--theme-danger);
+}
+
+.cp-delete:hover:not(:disabled) {
+  background: var(--theme-danger-hover);
+}
+
+.cp-delete:disabled {
+  background: var(--theme-danger);
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .cp-msg {
