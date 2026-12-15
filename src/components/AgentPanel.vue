@@ -434,7 +434,7 @@ watch([() => current.value?.id, () => selected.value?.path], ([initialAgent, ini
 .cp-session {
   background: #252526;
   border: 1px solid #333333;
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 0.6rem 0.75rem;
 }
 

@@ -210,59 +210,57 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown, true))
 </script>
 
 <template>
-  <Transition name="cp">
-    <div v-if="store.isOpen" class="cp-overlay" @mousedown.self="close" @contextmenu.prevent>
-      <div class="cp-modal" role="dialog" aria-modal="true" aria-label="Command palette">
-        <div v-if="currentMachineName" class="cp-context">
-          <span class="cp-chip"><i class="bi bi-pc-display"></i> {{ currentMachineName }}</span>
-        </div>
-        <input
-          ref="inputRef"
-          v-model="query"
-          class="cp-input"
-          type="text"
-          placeholder="Type a command or search…"
-          autocomplete="off"
-          spellcheck="false"
-          role="combobox"
-          aria-controls="cp-list"
-          :aria-activedescendant="flat[selected] ? `cp-${flat[selected]!.id}` : undefined"
-          @keydown="onInputKeydown"
-        />
-        <div id="cp-list" ref="listRef" class="cp-list" role="listbox">
-          <template v-for="section in sections" :key="section.group ?? 'results'">
-            <div v-if="section.group" class="cp-group">{{ section.group }}</div>
-            <div
-              v-for="cmd in section.items"
-              :id="`cp-${cmd.id}`"
-              :key="cmd.id"
-              class="cp-item"
-              :class="{ active: flat[selected]?.id === cmd.id }"
-              role="option"
-              :aria-selected="flat[selected]?.id === cmd.id"
-              @mousemove="selected = flat.indexOf(cmd)"
-              @click="run(cmd)"
-            >
-              <span class="cp-icon" :style="cmd.iconBg ? { background: cmd.iconBg, color: '#fff' } : undefined">
-                <i class="bi" :class="cmd.icon"></i>
-              </span>
-              <span class="cp-label">{{ cmd.label }}</span>
-              <span v-if="query.trim()" class="cp-item-group">{{ cmd.group }}</span>
-              <span v-if="cmd.shortcut || cmd.keys" class="cp-shortcut">
-                <kbd v-for="k in cmd.shortcut ? shortcutKeys(cmd.shortcut) : cmd.keys" :key="k">{{ k }}</kbd>
-              </span>
-            </div>
-          </template>
-          <div v-if="!flat.length" class="cp-empty">No results</div>
-        </div>
-        <div class="cp-footer">
-          <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
-          <span><kbd>↵</kbd> select</span>
-          <span><kbd>esc</kbd> close</span>
-        </div>
+  <div v-if="store.isOpen" class="cp-overlay" @mousedown.self="close" @contextmenu.prevent>
+    <div class="cp-modal" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div v-if="currentMachineName" class="cp-context">
+        <span class="cp-chip"><i class="bi bi-pc-display"></i> {{ currentMachineName }}</span>
+      </div>
+      <input
+        ref="inputRef"
+        v-model="query"
+        class="cp-input"
+        type="text"
+        placeholder="Type a command or search…"
+        autocomplete="off"
+        spellcheck="false"
+        role="combobox"
+        aria-controls="cp-list"
+        :aria-activedescendant="flat[selected] ? `cp-${flat[selected]!.id}` : undefined"
+        @keydown="onInputKeydown"
+      />
+      <div id="cp-list" ref="listRef" class="cp-list" role="listbox">
+        <template v-for="section in sections" :key="section.group ?? 'results'">
+          <div v-if="section.group" class="cp-group">{{ section.group }}</div>
+          <div
+            v-for="cmd in section.items"
+            :id="`cp-${cmd.id}`"
+            :key="cmd.id"
+            class="cp-item"
+            :class="{ active: flat[selected]?.id === cmd.id }"
+            role="option"
+            :aria-selected="flat[selected]?.id === cmd.id"
+            @mousemove="selected = flat.indexOf(cmd)"
+            @click="run(cmd)"
+          >
+            <span class="cp-icon" :style="cmd.iconBg ? { background: cmd.iconBg, color: '#fff' } : undefined">
+              <i class="bi" :class="cmd.icon"></i>
+            </span>
+            <span class="cp-label">{{ cmd.label }}</span>
+            <span v-if="query.trim()" class="cp-item-group">{{ cmd.group }}</span>
+            <span v-if="cmd.shortcut || cmd.keys" class="cp-shortcut">
+              <kbd v-for="k in cmd.shortcut ? shortcutKeys(cmd.shortcut) : cmd.keys" :key="k">{{ k }}</kbd>
+            </span>
+          </div>
+        </template>
+        <div v-if="!flat.length" class="cp-empty">No results</div>
+      </div>
+      <div class="cp-footer">
+        <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+        <span><kbd>↵</kbd> select</span>
+        <span><kbd>esc</kbd> close</span>
       </div>
     </div>
-  </Transition>
+  </div>
 </template>
 
 <style scoped>
@@ -343,7 +341,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown, true))
   gap: 0.7rem;
   height: 40px;
   padding: 0 0.65rem;
-  border-radius: 7px;
+  border-radius: 8px;
   cursor: pointer;
   font-size: 0.88rem;
   position: relative;
@@ -361,7 +359,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown, true))
   bottom: 9px;
   width: 2px;
   border-radius: 2px;
-  background: #8b8cf8;
+  background: var(--theme-accent-light);
 }
 
 .cp-icon {
@@ -371,7 +369,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown, true))
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
+  border-radius: 6px;
   color: #a1a1aa;
   font-size: 0.85rem;
 }
@@ -425,26 +423,6 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown, true))
 
 .cp-footer kbd {
   margin-right: 0.2rem;
-}
-
-.cp-enter-active,
-.cp-leave-active {
-  transition: opacity 0.12s ease;
-}
-
-.cp-enter-active .cp-modal,
-.cp-leave-active .cp-modal {
-  transition: transform 0.12s ease;
-}
-
-.cp-enter-from,
-.cp-leave-to {
-  opacity: 0;
-}
-
-.cp-enter-from .cp-modal,
-.cp-leave-to .cp-modal {
-  transform: scale(0.97);
 }
 
 @media (max-width: 767px) {

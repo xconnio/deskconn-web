@@ -66,8 +66,8 @@ watch(activeRealm, async (to, from) => {
   const shift = (x: number) => (still ? 'none' : `translateX(${x * 100}%)`)
   // GNOME's workspace switch: easeOutCubic over 250ms.
   const opts = { duration: MACHINE_SLIDE_MS, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' }
-  // A first-visit host still runs its fade-in-up (translateY, 500ms); it would
-  // outlast the slide and snap the desktop at the end, so end it now.
+  // A first-visit host still runs its fade-in-up (translateY), which would
+  // fight the slide, so end it now.
   host(to)?.getAnimations().forEach((anim) => anim instanceof CSSAnimation && anim.finish())
   host(to)?.animate(
     [{ transform: shift(dir), opacity: still ? 0 : 1 }, { transform: 'none', opacity: 1 }],

@@ -776,8 +776,8 @@ function startResize(e: PointerEvent, dir: string) {
 }
 
 .fwin-titlebar--dark .fwin-btn-close:hover {
-  background: #e01b24;
-  border-color: #e01b24;
+  background: var(--theme-danger);
+  border-color: var(--theme-danger);
   color: #fff;
 }
 
@@ -891,8 +891,8 @@ function startResize(e: PointerEvent, dir: string) {
 }
 
 .fwin-btn-close:hover {
-  background: #fee2e2;
-  color: #dc2626;
+  background: var(--theme-danger-soft);
+  color: var(--theme-danger);
 }
 
 /* ── Mobile app bar ──

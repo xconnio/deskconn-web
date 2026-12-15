@@ -24,6 +24,7 @@ import {
 } from '@/utils/encryption'
 import { uploadFileToPath } from '@/utils/fileUpload'
 import { notifyFileChanged } from '@/utils/fileChanges'
+import DownloadToast from '@/components/DownloadToast.vue'
 import { downloadFile, ensureDownloadServiceWorker, type DownloadProgressState } from '@/utils/fileDownload'
 import { formatSize, getFilePreviewType, isFirefoxBrowser } from '@/utils/fileTypes'
 import { iconClassForEntry, iconStyleForEntry } from '@/utils/entryIcons'
@@ -1779,7 +1780,7 @@ onUnmounted(() => {
 
   <!-- Properties popup -->
   <div v-if="propertiesModalVisible && propertiesModalEntry" class="fs-overlay dialog-overlay" @click.self="closePropertiesModal">
-    <div class="properties-dialog">
+    <div class="action-dialog properties-dialog">
       <div class="properties-header">
         <span class="properties-icon" :style="iconStyleForEntry(propertiesModalEntry)">
           <i class="bi" :class="iconClassForEntry(propertiesModalEntry)"></i>
@@ -1927,60 +1928,8 @@ onUnmounted(() => {
     </div>
   </div>
 
-  <Transition name="dl-toast">
-    <div v-if="downloadProgress" class="dl-toast">
-      <div class="dl-toast-header">
-        <i class="bi bi-download dl-toast-icon"></i>
-        <span class="dl-toast-title">Downloading</span>
-        <button class="dl-toast-cancel" @click="downloadProgress.cancel()" title="Cancel">
-          <i class="bi bi-x-lg"></i>
-        </button>
-      </div>
-      <div class="dl-toast-name">{{ downloadProgress.name }}</div>
-      <div class="dl-progress-bar-wrap">
-        <div
-          class="dl-progress-bar"
-          :style="{
-            width: downloadProgress.total > 0
-              ? `${Math.min(100, Math.round(downloadProgress.received / downloadProgress.total * 100))}%`
-              : '0%'
-          }"
-        ></div>
-      </div>
-      <div class="dl-toast-meta">
-        <span>{{ formatSize(downloadProgress.received) }} / {{ downloadProgress.total > 0 ? formatSize(downloadProgress.total) : '…' }}</span>
-        <span>{{ downloadProgress.speed > 0 ? `${formatSize(Math.round(downloadProgress.speed))}/s` : '…' }}</span>
-      </div>
-    </div>
-  </Transition>
-
-  <Transition name="dl-toast">
-    <div v-if="uploadProgress" class="dl-toast dl-toast--upload">
-      <div class="dl-toast-header">
-        <i class="bi bi-cloud-upload dl-toast-icon"></i>
-        <span class="dl-toast-title">Uploading</span>
-        <button class="dl-toast-cancel" @click="uploadProgress.cancel()" title="Cancel">
-          <i class="bi bi-x-lg"></i>
-        </button>
-      </div>
-      <div class="dl-toast-name">{{ uploadProgress.name }}</div>
-      <div class="dl-progress-bar-wrap">
-        <div
-          class="dl-progress-bar"
-          :style="{
-            width: uploadProgress.total > 0
-              ? `${Math.min(100, Math.round(uploadProgress.sent / uploadProgress.total * 100))}%`
-              : '0%'
-          }"
-        ></div>
-      </div>
-      <div class="dl-toast-meta">
-        <span>{{ formatSize(uploadProgress.sent) }} / {{ uploadProgress.total > 0 ? formatSize(uploadProgress.total) : '…' }}</span>
-        <span>{{ uploadProgress.speed > 0 ? `${formatSize(Math.round(uploadProgress.speed))}/s` : '…' }}</span>
-      </div>
-    </div>
-  </Transition>
-
+  <DownloadToast :progress="downloadProgress" />
+  <DownloadToast :progress="uploadProgress" />
 </template>
 
 <style scoped>
@@ -2037,7 +1986,7 @@ onUnmounted(() => {
 }
 
 .place-btn--active .bi {
-  color: #2563eb;
+  color: var(--theme-accent);
 }
 
 @media (min-width: 768px) {
@@ -2111,7 +2060,7 @@ onUnmounted(() => {
   width: 32px;
   height: 32px;
   border: none;
-  border-radius: 7px;
+  border-radius: 8px;
   background: #fff;
   color: #1e293b;
   font-size: 0.95rem;
@@ -2133,8 +2082,8 @@ onUnmounted(() => {
 }
 
 .tool-btn--active {
-  background: var(--theme-primary, #3b82f6);
-  border-color: var(--theme-primary, #3b82f6);
+  background: var(--theme-primary);
+  border-color: var(--theme-primary);
   color: #fff;
 }
 
@@ -2194,7 +2143,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.5rem;
   padding: 0 0.85rem;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #f1f5f9;
   border: 1px solid #e2e8f0;
   min-height: 34px;
@@ -2417,7 +2366,7 @@ onUnmounted(() => {
   width: 100%;
   text-align: left;
   border: 1px solid rgba(113, 130, 149, 0.14);
-  border-radius: 18px;
+  border-radius: 16px;
   background: #fff;
   padding: 0.95rem 1rem;
   transition:
@@ -2468,7 +2417,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 14px;
+  border-radius: 12px;
   background: #f8fafc;
   color: #475569;
   font-size: 1.15rem;
@@ -2520,7 +2469,7 @@ onUnmounted(() => {
 
   .entry-row {
     padding: 0.7rem 0.75rem;
-    border-radius: 14px;
+    border-radius: 12px;
   }
 
   .entry-list {
@@ -2531,7 +2480,7 @@ onUnmounted(() => {
   .entry-icon {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
+    border-radius: 12px;
     font-size: 1rem;
   }
 
@@ -2571,7 +2520,7 @@ onUnmounted(() => {
   padding: 0.45rem 0.85rem;
   border-radius: 999px;
   border: 0;
-  background: #2c2e33;
+  background: var(--theme-primary);
   color: #fff;
   font-size: 0.82rem;
   font-weight: 700;
@@ -2587,7 +2536,7 @@ onUnmounted(() => {
 }
 
 .paste-btn:hover:not(:disabled) {
-  background: #1a1b1e;
+  background: var(--theme-primary-hover);
 }
 
 .paste-btn:disabled {
@@ -2626,12 +2575,7 @@ onUnmounted(() => {
   border: 1px solid rgba(0, 0, 0, 0.08);
   min-width: 152px;
   padding: 0.3rem;
-  animation: dropdown-pop 0.13s ease;
-}
-
-@keyframes dropdown-pop {
-  from { transform: scale(0.88) translateY(-4px); opacity: 0; }
-  to   { transform: scale(1)    translateY(0);    opacity: 1; }
+  animation: dropdown-pop 0.13s var(--ease-out);
 }
 
 .dropdown-item {
@@ -2656,46 +2600,17 @@ onUnmounted(() => {
 }
 
 .dropdown-item-danger {
-  color: #dc2626;
+  color: var(--theme-danger);
 }
 
 .dropdown-item-danger:hover {
-  background: #fef2f2;
+  background: var(--theme-danger-soft);
 }
 
 .dropdown-divider {
   height: 1px;
   background: #e2e8f0;
   margin: 0.2rem 0.5rem;
-}
-
-/* ── Dialog (centered modal) ── */
-.action-dialog {
-  background: #fff;
-  border-radius: 20px;
-  width: 100%;
-  max-width: 420px;
-  padding: 1.5rem;
-  animation: dialog-pop 0.18s ease;
-}
-
-@keyframes dialog-pop {
-  from { transform: scale(0.93); opacity: 0; }
-  to   { transform: scale(1);    opacity: 1; }
-}
-
-.dialog-title {
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: #21313f;
-  margin-bottom: 1rem;
-  overflow-wrap: anywhere;
-}
-
-.dialog-body {
-  color: #778697;
-  font-size: 0.9rem;
-  margin-bottom: 1.25rem;
 }
 
 .rename-input {
@@ -2738,55 +2653,9 @@ onUnmounted(() => {
 }
 
 .op-error {
-  color: #dc2626;
+  color: var(--theme-danger);
   font-size: 0.85rem;
   margin-bottom: 0.75rem;
-}
-
-.dialog-actions {
-  display: flex;
-  gap: 0.6rem;
-  justify-content: flex-end;
-}
-
-.dialog-btn {
-  padding: 0.6rem 1.2rem;
-  border: 0;
-  border-radius: 10px;
-  font-weight: 700;
-  font-size: 0.9rem;
-  background: #eef3f7;
-  color: #475569;
-  cursor: pointer;
-  transition: background 0.15s;
-  min-width: 80px;
-}
-
-.dialog-btn:hover:not(:disabled) {
-  background: #e2e8f0;
-}
-
-.dialog-btn-primary {
-  background: #2c2e33;
-  color: #fff;
-}
-
-.dialog-btn-primary:hover:not(:disabled) {
-  background: #1a1b1e;
-}
-
-.dialog-btn-danger {
-  background: #dc2626;
-  color: #fff;
-}
-
-.dialog-btn-danger:hover:not(:disabled) {
-  background: #b91c1c;
-}
-
-.dialog-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* ── Preview modal ── */
@@ -2863,7 +2732,7 @@ onUnmounted(() => {
     padding: 0.8rem 0.4rem 0.7rem;
     gap: 0.5rem;
     border: 1.5px solid transparent;
-    border-radius: 10px;
+    border-radius: 12px;
     background: transparent;
     text-align: center;
     width: 100%;
@@ -2880,8 +2749,8 @@ onUnmounted(() => {
   }
 
   .entry-list.grid-view .entry-row.active {
-    background: #dbeafe;
-    border-color: rgba(59, 130, 246, 0.28);
+    background: var(--theme-accent-soft);
+    border-color: color-mix(in srgb, var(--theme-accent) 28%, transparent);
     transform: none;
     box-shadow: none;
   }
@@ -2924,11 +2793,8 @@ onUnmounted(() => {
 
 /* ── Properties popup ── */
 .properties-dialog {
-  background: #fff;
-  border-radius: 20px;
-  width: 100%;
   max-width: 460px;
-  animation: dialog-pop 0.18s ease;
+  padding: 0;
   overflow: hidden;
 }
 
@@ -2943,7 +2809,7 @@ onUnmounted(() => {
 .properties-icon {
   width: 52px;
   height: 52px;
-  border-radius: 14px;
+  border-radius: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3009,99 +2875,6 @@ onUnmounted(() => {
 .prop-mono {
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
   font-size: 0.78rem;
-}
-
-.dl-toast--upload {
-  bottom: calc(1.5rem + 160px + 0.75rem);
-}
-
-.dl-toast {
-  position: fixed;
-  bottom: 1.5rem;
-  right: 1.5rem;
-  z-index: 3000;
-  background: #1e2a35;
-  color: #e2e8f0;
-  border-radius: 16px;
-  padding: 1rem 1.1rem 0.9rem;
-  width: 300px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.14);
-}
-
-.dl-toast-header {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.45rem;
-}
-
-.dl-toast-icon {
-  font-size: 0.9rem;
-  color: #60a5fa;
-  flex-shrink: 0;
-}
-
-.dl-toast-title {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #94a3b8;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  flex: 1;
-}
-
-.dl-toast-cancel {
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  color: #94a3b8;
-  font-size: 0.7rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-  flex-shrink: 0;
-}
-
-.dl-toast-cancel:hover {
-  background: rgba(248, 113, 113, 0.2);
-  color: #f87171;
-}
-
-.dl-toast-name {
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: #f1f5f9;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-bottom: 0.65rem;
-}
-
-.dl-progress-bar-wrap {
-  height: 5px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-  overflow: hidden;
-  margin-bottom: 0.5rem;
-}
-
-.dl-progress-bar {
-  height: 100%;
-  background: linear-gradient(90deg, #3b82f6, #60a5fa);
-  border-radius: 999px;
-  transition: width 0.2s ease;
-}
-
-.dl-toast-meta {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.78rem;
-  color: #64748b;
-  font-weight: 500;
 }
 
 </style>

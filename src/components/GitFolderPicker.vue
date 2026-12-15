@@ -440,10 +440,10 @@ onMounted(() => load(props.initialPath ?? ''))
 .picker-breadcrumb-current {
   font-weight: 700;
   color: #1e293b;
-  background: #dbeafe;
+  background: var(--theme-accent-soft);
   cursor: default;
 }
-.picker-breadcrumb-current:hover { background: #dbeafe; }
+.picker-breadcrumb-current:hover { background: var(--theme-accent-soft); }
 
 .picker-breadcrumb-sep {
   color: #cbd5e1;
@@ -464,7 +464,7 @@ onMounted(() => load(props.initialPath ?? ''))
   color: #64748b;
   font-size: 0.85rem;
 }
-.picker-error { color: #dc2626; }
+.picker-error { color: var(--theme-danger); }
 
 .picker-list {
   display: flex;
@@ -485,7 +485,7 @@ onMounted(() => load(props.initialPath ?? ''))
   cursor: pointer;
 }
 .picker-row:hover { background: #f1f5f9; }
-.picker-row.active { background: #dbeafe; }
+.picker-row.active { background: var(--theme-accent-soft); }
 .picker-row i { color: #94a3b8; flex-shrink: 0; }
 .picker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -553,8 +553,11 @@ onMounted(() => load(props.initialPath ?? ''))
   border-color: #e2e8f0;
 }
 .picker-btn-primary {
-  background: #2563eb;
+  background: var(--theme-primary);
   color: #fff;
+}
+.picker-btn-primary:hover:not(:disabled) {
+  background: var(--theme-primary-hover);
 }
 .picker-btn-primary:disabled {
   opacity: 0.5;

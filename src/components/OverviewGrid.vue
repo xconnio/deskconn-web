@@ -253,7 +253,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
   gap: 0.6rem;
   width: 220px;
   padding: 0.9rem;
-  border-radius: 14px;
+  border-radius: 12px;
   cursor: pointer;
   border: 2px solid transparent;
   transition:
@@ -271,7 +271,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 }
 
 .overview-card.kbd-focused .overview-preview {
-  outline: 2px solid #60a5fa;
+  outline: 2px solid var(--theme-accent-light);
   outline-offset: 3px;
 }
 
@@ -289,14 +289,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 }
 
 .overview-card-active .overview-preview {
-  border-color: #3b82f6;
+  border-color: var(--theme-accent);
 }
 
 .overview-preview {
   position: relative;
   width: 100%;
   aspect-ratio: 220 / 138;
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
   background: #1e293b;
   border: 2px solid rgba(255, 255, 255, 0.15);
@@ -358,14 +358,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 }
 
 .overview-close-card:hover {
-  background: #dc2626;
+  background: var(--theme-danger);
 }
 
 /* Centred on the preview's corner (card padding - half the button), not out on the card's own. */
 .overview-close-card-danger {
   top: calc(0.9rem - 12px);
   right: calc(0.9rem - 12px);
-  color: #f87171;
+  color: var(--theme-danger-light);
 }
 
 .overview-close-card-danger:hover {
@@ -442,7 +442,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
   .overview-carousel .overview-preview {
     aspect-ratio: auto;
     height: calc(100dvh - 15rem);
-    border-radius: 18px;
+    border-radius: 16px;
   }
 
   .overview-carousel .overview-empty {

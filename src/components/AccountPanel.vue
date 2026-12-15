@@ -177,7 +177,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   gap: 0.6rem;
   border: none;
   background: transparent;
-  color: #f23f42;
+  color: var(--theme-danger-light);
   font-weight: 600;
   font-size: 0.88rem;
   padding: 0.55rem 0.6rem;
@@ -187,7 +187,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 }
 
 .account-nav-logout:hover {
-  background: rgba(242, 63, 66, 0.1);
+  background: color-mix(in srgb, var(--theme-danger-light) 10%, transparent);
 }
 
 .account-content {

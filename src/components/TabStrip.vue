@@ -217,7 +217,7 @@ function onTabDragStart(tab: TabStripTab, e: DragEvent) {
 .tab-item.tab-active {
   background: #4a4a4a;
   color: #fff;
-  box-shadow: inset 0 -2px 0 #ec4899;
+  box-shadow: inset 0 -2px 0 var(--theme-accent-light);
 }
 .tab-item.tab-preview .tab-label { font-style: italic; }
 
@@ -241,7 +241,7 @@ function onTabDragStart(tab: TabStripTab, e: DragEvent) {
   flex-shrink: 0;
   width: 15px;
   height: 15px;
-  border-radius: 3px;
+  border-radius: 4px;
   color: inherit;
   font-size: 0.9rem;
   line-height: 1;
@@ -293,7 +293,7 @@ function onTabDragStart(tab: TabStripTab, e: DragEvent) {
   align-items: center;
   justify-content: center;
   transition: background 0.12s, color 0.12s;
-  border-radius: 3px;
+  border-radius: 4px;
   margin: 2px 2px 2px 1px;
 }
 .tab-add:hover { background: rgba(255, 255, 255, 0.1); color: #e2e8f0; }

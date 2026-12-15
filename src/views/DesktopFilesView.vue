@@ -71,7 +71,7 @@ function onPreviewFile(session: Session, entry: PreviewEntry, entries: PreviewEn
     />
   </div>
 
-  <DownloadToast v-if="downloadProgress" :progress="downloadProgress" />
+  <DownloadToast :progress="downloadProgress" />
 </template>
 
 <style scoped>

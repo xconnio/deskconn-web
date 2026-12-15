@@ -99,7 +99,7 @@ watch(
 
 <template>
   <div class="files-app">
-    <header v-if="authStore.isAuthenticated" class="files-bar">
+    <header v-if="authStore.isAuthenticated" class="files-bar" :class="{ 'files-bar--light': openRealm }">
       <RouterLink to="/" class="files-brand">Deskconn <span>Files</span></RouterLink>
       <div v-if="tabs.length" class="files-tabs-row">
         <TabStrip
@@ -194,19 +194,24 @@ body {
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 1rem;
-  border-bottom: 1px solid #e5e7eb;
-  background: #fff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  /* Same navy as OverviewGrid, so the bar and the Machines page read as one. */
+  background: #0f172a;
 }
 
 .files-brand {
   flex-shrink: 0;
   font-weight: 700;
-  color: #0f172a;
+  color: #fff;
   text-decoration: none;
 }
 
+.files-brand:hover {
+  color: #fff;
+}
+
 .files-brand span {
-  color: #2563eb;
+  color: var(--theme-accent-light);
 }
 
 .files-tabs-row {
@@ -215,7 +220,6 @@ body {
   min-width: 0;
 }
 
-/* TabStrip is drawn for a dark window titlebar; this bar is white. */
 .files-tabs {
   flex: 0 1 auto;
 }
@@ -224,38 +228,23 @@ body {
   flex: 0 1 auto;
 }
 
-.files-tabs :deep(.tab-item),
-.files-tabs :deep(.tab-scroll-btn),
-.files-tabs :deep(.tab-add) {
-  color: #475569;
-  border-color: #e5e7eb;
-}
-
-.files-tabs :deep(.tab-item:hover),
-.files-tabs :deep(.tab-scroll-btn:hover:not(:disabled)),
-.files-tabs :deep(.tab-add:hover) {
-  background: #f1f5f9;
-  color: #0f172a;
-}
-
 .files-tabs :deep(.tab-item.tab-active) {
-  background: #e2e8f0;
-  color: #0f172a;
-  box-shadow: inset 0 -2px 0 #2563eb;
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .files-menu-btn {
   border: none;
-  border-radius: 3px;
+  border-radius: 4px;
   background: none;
-  color: #475569;
+  color: #a9a9a9;
   font-size: 0.7rem;
   padding: 0.35rem 0.45rem;
   cursor: pointer;
 }
 
 .files-menu-btn:hover {
-  background: #f1f5f9;
+  background: rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
 }
 
 .files-user {
@@ -264,22 +253,74 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #64748b;
+  color: #94a3b8;
   font-size: 0.875rem;
 }
 
 .files-signout {
   flex-shrink: 0;
-  border: 1px solid #cbd5e1;
+  border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 6px;
-  background: #fff;
-  color: #334155;
+  background: transparent;
+  color: #e2e8f0;
   font-size: 0.875rem;
   padding: 0.2rem 0.65rem;
   cursor: pointer;
 }
 
 .files-signout:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Over an open machine's files, which are white. TabStrip is drawn for a dark bar. */
+.files-bar--light {
+  border-bottom-color: #e5e7eb;
+  background: #fff;
+}
+
+.files-bar--light .files-brand {
+  color: #0f172a;
+}
+
+.files-bar--light .files-brand span {
+  color: var(--theme-accent);
+}
+
+.files-bar--light .files-tabs :deep(.tab-item),
+.files-bar--light .files-tabs :deep(.tab-scroll-btn),
+.files-bar--light .files-tabs :deep(.tab-add) {
+  color: #475569;
+  border-color: #e5e7eb;
+}
+
+.files-bar--light .files-tabs :deep(.tab-item:hover),
+.files-bar--light .files-tabs :deep(.tab-scroll-btn:hover:not(:disabled)),
+.files-bar--light .files-tabs :deep(.tab-add:hover) {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.files-bar--light .files-tabs :deep(.tab-item.tab-active) {
+  background: #e2e8f0;
+  color: #0f172a;
+  box-shadow: inset 0 -2px 0 var(--theme-accent);
+}
+
+.files-bar--light .files-menu-btn {
+  color: #475569;
+}
+
+.files-bar--light .files-user {
+  color: #64748b;
+}
+
+.files-bar--light .files-signout {
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+.files-bar--light .files-menu-btn:hover,
+.files-bar--light .files-signout:hover {
   background: #f1f5f9;
 }
 
