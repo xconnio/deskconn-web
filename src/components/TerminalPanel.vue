@@ -17,7 +17,7 @@ import {
   TerminalRefusedError, type TerminalAttachment, type TerminalEnd, type TerminalRequest,
 } from '@/services/terminalStream'
 import { useAuthStore } from '@/stores/auth'
-import { isDataChannelClosedError, formatDesktopError } from '@/utils/desktopError'
+import { BACKEND_UPDATE_MESSAGE, isDataChannelClosedError, formatDesktopError } from '@/utils/desktopError'
 
 // exec runs in the first tab only; later tabs are plain shells.
 // initialTabs and initialActiveTab reopen as many tabs, on the same one: each attaches
@@ -526,6 +526,13 @@ async function initTab(tab: TabState) {
     tab.term.writeln('Connection failed.')
     return
   }
+
+  // The shell site: it'd open over the routed session, which an outdated deskconnd doesn't check.
+  if (props.single && await tab.session.refusesKey()) {
+    if (!tab.closed) notice(tab, BACKEND_UPDATE_MESSAGE)
+    return
+  }
+  if (tab.closed) return
 
   tab.term.onData((data) => handleTerminalInput(tab, data))
   // Ctrl+Shift+C/V for Linux/ChromeOS/Windows (Cmd+C/V on macOS and the
@@ -1348,6 +1355,7 @@ watch(() => props.focused, (focused) => {
   box-shadow: 0 8px 24px rgba(71, 85, 105, 0.14);
   padding: 0.3rem;
   min-width: 160px;
+  animation: dropdown-pop 0.13s var(--ease-out);
 }
 
 .ctx-item {

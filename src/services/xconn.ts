@@ -45,6 +45,12 @@ class OwnedSession {
   readonly native: Raw<CoreSession>
   private closing?: Promise<void>
 
+  /** Whether the machine's deskconnd is older than this site's key's role (user:shell), and so
+   * refuses all it does. */
+  async refusesKey(): Promise<boolean> {
+    return false
+  }
+
   async call(uri: string, args: unknown[] = [], kwargs: Dictionary = {}, options: Dictionary = {}) {
     return await this.native
       .call(uri)

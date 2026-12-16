@@ -81,6 +81,8 @@ async function signOut() {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  /* As tall without tabs, on the machine list, as with them. */
+  min-height: 49px;
   padding: 0.5rem 1rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   /* Same navy as OverviewGrid, so the bar and the Machines page read as one. */
@@ -120,6 +122,65 @@ async function signOut() {
   background: rgba(255, 255, 255, 0.12);
 }
 
+/* No taller than the tabs, which would sit off-centre. */
+.site-tabs :deep(.tab-add) {
+  margin-block: 0;
+}
+
+/* Bootstrap's menu, looking as the apps' own (EmbeddedDesktopFiles' .entry-dropdown). */
+.site-tabs-row .dropdown-menu {
+  padding: 0.3rem;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.07);
+  animation: site-menu-pop 0.13s var(--ease-out);
+}
+
+.site-tabs-row :deep(.dropdown-item) {
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  color: #21313f;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: background 0.12s;
+}
+
+.site-tabs-row :deep(.dropdown-item:hover),
+.site-tabs-row :deep(.dropdown-item:focus),
+.site-tabs-row :deep(.dropdown-item:active) {
+  background: #f1f5f9;
+  color: #21313f;
+}
+
+.site-tabs-row :deep(.dropdown-divider) {
+  margin: 0.2rem 0.5rem;
+  border-color: #e2e8f0;
+  opacity: 1;
+}
+
+/* Not dropdown-pop: Popper places the menu with transform, which that would override. */
+@keyframes site-menu-pop {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-tabs-row .dropdown-menu {
+    animation-name: site-menu-fade;
+  }
+}
+
+@keyframes site-menu-fade {
+  from {
+    opacity: 0;
+  }
+}
+
 .site-menu-btn {
   border: none;
   border-radius: 4px;
@@ -128,6 +189,7 @@ async function signOut() {
   font-size: 0.7rem;
   padding: 0.35rem 0.45rem;
   cursor: pointer;
+  transition: background 0.12s, color 0.12s;
 }
 
 .site-menu-btn:hover {
@@ -154,6 +216,7 @@ async function signOut() {
   font-size: 0.875rem;
   padding: 0.2rem 0.65rem;
   cursor: pointer;
+  transition: background 0.12s;
 }
 
 .site-signout:hover {

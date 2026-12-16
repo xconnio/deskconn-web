@@ -49,7 +49,7 @@ async function start() {
           <p class="text-muted mb-4">{{ site.tagline }}</p>
           <div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
           <div class="d-grid">
-            <button class="btn btn-dark btn-lg" :disabled="busy" @click="start">
+            <button class="btn btn-primary btn-lg" :disabled="busy" @click="start">
               {{ busy ? 'Signing in…' : 'Sign in with Deskconn' }}
             </button>
           </div>

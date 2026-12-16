@@ -11,7 +11,7 @@ import SiteBar from '@/site/SiteBar.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useMachinesStore } from '@/stores/machines'
 import { useSessionCacheStore } from '@/stores/sessionCache'
-import { formatDesktopError } from '@/utils/desktopError'
+import { BACKEND_UPDATE_MESSAGE, formatDesktopError } from '@/utils/desktopError'
 
 import { loadTabs, saveTabs } from './savedTabs'
 
@@ -93,6 +93,7 @@ async function reopenDetached() {
   try {
     const session = await sessionCacheStore.acquire(realm)
     if (!session) throw new Error('Connection failed.')
+    if (await session.refusesKey()) return say(BACKEND_UPDATE_MESSAGE)
     const detached = (await listTerminals(session, realm)).filter(
       (s) => !s.attached && !tabs.value.some((t) => t.session === s.id),
     )
@@ -122,6 +123,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
     <SiteBar
       v-if="authStore.isAuthenticated"
       name="Shell"
+      :class="{ 'site-bar--shell': openRealm }"
       :tabs="stripTabs"
       :active-id="openRealm ? activeId : null"
       @switch="(id) => showTab(tabs.find((t) => t.id === id)!)"
@@ -158,7 +160,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
         @confirm="asking?.answer(true)"
         @cancel="asking?.answer(false)"
       />
-      <div v-if="notice" class="shell-notice" role="status">{{ notice }}</div>
+      <Transition name="dl-toast">
+        <div v-if="notice" class="shell-notice" role="status">{{ notice }}</div>
+      </Transition>
     </main>
   </div>
 </template>
@@ -166,8 +170,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 <style>
 @import '@/site/site.css';
 
+/* Black over a shell; the machine list's navy otherwise. .site-app outranks the bar's own. */
+.site-app .site-bar--shell {
+  background: #000000;
+}
+
+/* The sign-in page's, as the files site's. */
 body {
-  background: #1e1e1e;
+  background: #ffffff;
 }
 </style>
 
@@ -175,6 +185,8 @@ body {
 .shell-tab {
   position: absolute;
   inset: 0;
+  /* The terminal's, while it loads. */
+  background: #1e1e1e;
 }
 
 .shell-tab--hidden {
@@ -184,12 +196,15 @@ body {
 .shell-notice {
   position: absolute;
   bottom: 1.25rem;
-  left: 50%;
+  inset-inline: 1.25rem;
   z-index: 2001;
-  transform: translateX(-50%);
+  /* Centred without transform, which its transition uses. */
+  width: fit-content;
+  margin-inline: auto;
   padding: 0.5rem 0.9rem;
-  border-radius: 8px;
-  background: #334155;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  background: #1e293b;
   color: #f1f5f9;
   font-size: 0.85rem;
 }
