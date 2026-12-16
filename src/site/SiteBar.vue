@@ -10,6 +10,7 @@ import { useMachinesStore } from '@/stores/machines'
 defineProps<{
   name: string
   tabs: T[]
+  /** Null on the machine list, which shows no tabs: they stay open, behind it. */
   activeId: number | null
   /** White, over a page that is; navy otherwise, as the machine list. */
   light?: boolean
@@ -40,7 +41,7 @@ async function signOut() {
 <template>
   <header class="site-bar" :class="{ 'site-bar--light': light }">
     <RouterLink to="/" class="site-brand">Deskconn <span>{{ name }}</span></RouterLink>
-    <div v-if="tabs.length" class="site-tabs-row">
+    <div v-if="activeId !== null" class="site-tabs-row">
       <TabStrip
         class="site-tabs"
         :tabs="tabs"
