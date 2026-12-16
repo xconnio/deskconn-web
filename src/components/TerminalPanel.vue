@@ -38,6 +38,10 @@ const props = defineProps<{
   initialTabs?: number
   initialActiveTab?: number
   initialSessions?: string[]
+  /** One shell and no tab strip: the shell site (shell/) has tabs of its own, a panel in each. */
+  single?: boolean
+  /** Starts the first tab's new shell in this session's directory. */
+  prevSession?: string
 }>()
 const emit = defineEmits<{
   close: []
@@ -552,7 +556,7 @@ async function initTab(tab: TabState) {
 
 // Attaches to the session shellId, if given, or starts a new one.
 async function addTab(shellId = '') {
-  const tab = createTabState(shellId ? '' : activeTab.value?.shellId, shellId)
+  const tab = createTabState(shellId ? '' : activeTab.value?.shellId ?? props.prevSession, shellId)
   tabs.value = [...tabs.value, tab]
   activeTabId.value = tab.id
   // initTab needs the new tab's .terminal-mount div (v-for'd below) to
@@ -1001,7 +1005,7 @@ const releaseMobileKey = (label: string) => {
 }
 
 function handleTabShortcut(e: KeyboardEvent) {
-  if (!e.altKey || e.ctrlKey || e.metaKey) return
+  if (props.single || !e.altKey || e.ctrlKey || e.metaKey) return
   const n = parseInt(e.key, 10)
   if (n >= 1 && n <= 9) {
     const tab = tabs.value[n - 1]
@@ -1076,7 +1080,7 @@ watch(() => props.focused, (focused) => {
 
 <template>
   <div ref="panelRef" class="terminal-panel" :style="terminalPanelStyle">
-    <Teleport :to="toolbarTarget ?? 'body'" :disabled="!toolbarTarget">
+    <Teleport v-if="!single" :to="toolbarTarget ?? 'body'" :disabled="!toolbarTarget">
       <TabStrip
         class="tab-bar-bleed"
         :tabs="stripTabs"

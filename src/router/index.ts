@@ -64,6 +64,13 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/shell/authorize',
+      name: 'shell-authorize',
+      component: () => import('../views/SiteAuthorizeView.vue'),
+      props: { app: 'shell' },
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/machine/:realm',
       name: 'desktop-launcher',
       component: () => import('../views/LauncherView.vue'),

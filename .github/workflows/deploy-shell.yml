@@ -1,0 +1,32 @@
+name: deploy-shell
+
+on:
+  push:
+    branches:
+      - main
+    # The shell site builds from shell/ but imports the web app's src/, public/ and vite.config.ts.
+    paths:
+      - 'shell/**'
+      - 'src/**'
+      - 'public/**'
+      - 'vite.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+
+concurrency: deploy-shell
+
+jobs:
+  deploy:
+    name: Deploy shell.deskconn.com
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # Deployed from the repository root: the project's Root Directory (shell/) and
+      # shell/vercel.json apply on Vercel's side.
+      - name: Deploy
+        run: npx --yes vercel@69 deploy --prod --yes --token "$VERCEL_TOKEN"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_SHELL_PROJECT_ID }}

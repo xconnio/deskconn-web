@@ -8,7 +8,6 @@ import type { Plugin } from 'vite'
 
 import { CONFIG_DEFAULTS } from './src/config.defaults'
 
-// Shared with the files app (files/vite.config.ts).
 export function runtimeConfig(env: Record<string, string>): Record<string, string> {
   return {
     WAMP_WT_URL: env.VITE_WAMP_WT_URL ?? CONFIG_DEFAULTS.WAMP_WT_URL,
@@ -46,6 +45,44 @@ export function appConfigDevPlugin(env: Record<string, string>): Plugin {
   }
 }
 
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+
+// The web app's apps on sites of their own, files.deskconn.com (files/) and shell.deskconn.com
+// (shell/): built and deployed apart from the web app, each from its folder. What they share is
+// src/site; the rest, the apps themselves too, is the web app's (src/, as @).
+export function siteConfig(app: 'files' | 'shell', port: number) {
+  return defineConfig(({ mode }) => ({
+    root: here(app),
+    envDir: here('.'),
+    // The web app's: config.js, and the logo.
+    publicDir: here('public'),
+    plugins: [
+      vue(),
+      appConfigDevPlugin(loadEnv(mode, here('.'), '')),
+      serviceWorkerDevPlugin(`/@fs${here('src/sw-download.ts')}`),
+    ],
+    server: { port },
+    // Its own dependency cache, as the share site's: see share/vite.config.ts.
+    cacheDir: here(`node_modules/.vite-${app}`),
+    optimizeDeps: { exclude: ['@xconnio/xconn'] },
+    resolve: { alias: { '@': here('src') } },
+    build: {
+      outDir: here(`dist-${app}`),
+      emptyOutDir: true,
+      rollupOptions: {
+        input: {
+          main: here(`${app}/index.html`),
+          // Downloads, which only the Files app has.
+          ...(app === 'files' && { 'sw-download': here('src/sw-download.ts') }),
+        },
+        output: {
+          entryFileNames: (chunk) => (chunk.name === 'sw-download' ? '[name].js' : 'assets/[name]-[hash].js'),
+        },
+      },
+    },
+  }))
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -60,9 +97,9 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       exclude: ['@xconnio/xconn'],
     },
-    // share/ and files/ are their own apps, with their own configs (npm run share:test).
+    // share/, files/ and shell/ are their own apps, with their own configs (npm run share:test).
     test: {
-      exclude: [...configDefaults.exclude, 'share/**', 'files/**'],
+      exclude: [...configDefaults.exclude, 'share/**', 'files/**', 'shell/**'],
     },
     resolve: {
       alias: {

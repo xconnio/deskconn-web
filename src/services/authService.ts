@@ -85,13 +85,13 @@ export const authService = {
     return session.call('io.xconn.iam.principal.delete', [], { public_key: publicKey })
   },
 
-  // A code for the share or files site to redeem (redeemSiteSignIn): see SiteAuthorizeView.
-  async authorizeSiteSignIn(session: WampSession, challenge: string, app: 'share' | 'files') {
+  // A code for the share, files or shell site to redeem (redeemSiteSignIn): see SiteAuthorizeView.
+  async authorizeSiteSignIn(session: WampSession, challenge: string, app: 'share' | 'files' | 'shell') {
     // No app for the share site, the default: a service from before files sign-ins refuses it.
     return session.call('com.deskconn.share.signin.authorize', [challenge], app === 'share' ? {} : { app })
   },
 
-  // The files site's side: registers its key with the code the web app sent back.
+  // The files and shell sites' side: registers its key with the code the web app sent back.
   async redeemSiteSignIn(code: string, verifier: string, publicKey: string) {
     // The anonymous identity `desk auth login` starts with: the router lets it redeem a code.
     const s = await wampService.connectAnonymous('deskconn-cli')

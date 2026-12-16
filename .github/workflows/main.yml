@@ -42,3 +42,6 @@ jobs:
 
       - name: Build files
         run: npm run files:build
+
+      - name: Build shell
+        run: npm run shell:build
