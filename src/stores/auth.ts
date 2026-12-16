@@ -274,7 +274,7 @@ export const useAuthStore = defineStore('auth', () => {
     pendingLoginPassword.value = null
   }
 
-  // Signs in with a key granted elsewhere: the files or shell site's, signed in through the web app.
+  // Signs in with a key granted elsewhere: the files or terminal site's, signed in through the web app.
   // expiresAt: ISO; null, never.
   async function signInWithKey(email: string, privateKey: string, publicKey: string, expiresAt: string | null) {
     const { session: s, result } = await authService.autoLogin(email, privateKey)

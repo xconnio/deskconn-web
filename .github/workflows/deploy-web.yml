@@ -7,7 +7,7 @@ on:
     paths-ignore:
       - 'share/**'
       - 'files/**'
-      - 'shell/**'
+      - 'terminal/**'
 
 concurrency: deploy-web
 

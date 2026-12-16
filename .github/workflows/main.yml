@@ -44,4 +44,4 @@ jobs:
         run: npm run files:build
 
       - name: Build shell
-        run: npm run shell:build
+        run: npm run terminal:build

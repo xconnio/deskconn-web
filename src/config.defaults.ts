@@ -6,5 +6,5 @@ export const CONFIG_DEFAULTS = {
   REGISTRATION_PRIVATE_KEY: '',
   SHARE_URL: 'https://share.deskconn.com',
   FILES_URL: 'https://files.deskconn.com',
-  SHELL_URL: 'https://shell.deskconn.com',
+  TERMINAL_URL: 'https://terminal.deskconn.com',
 }

@@ -9,7 +9,7 @@
     "eslint.config.*",
     "share/vite.config.ts",
     "files/vite.config.ts",
-    "shell/vite.config.ts"
+    "terminal/vite.config.ts"
   ],
   "compilerOptions": {
     "noEmit": true,

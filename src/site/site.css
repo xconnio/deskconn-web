@@ -1,4 +1,4 @@
-/* A site's page (files/, shell/): the bar, and under it the machine list or a tab. */
+/* A site's page (files/, terminal/): the bar, and under it the machine list or a tab. */
 .site-app {
   display: flex;
   flex-direction: column;

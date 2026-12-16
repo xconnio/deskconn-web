@@ -21,12 +21,12 @@ run-files:
 build-files:
 	npm run files:build
 
-# shell.deskconn.com's site, on port 5176. It signs in as the files site does.
-run-shell:
-	npm run shell:dev
+# terminal.deskconn.com's site, on port 5176. It signs in as the files site does.
+run-terminal:
+	npm run terminal:dev
 
-build-shell:
-	npm run shell:build
+build-terminal:
+	npm run terminal:build
 
 dev-local:
 	VITE_WAMP_WT_URL=https://localhost:8082/wamp \
