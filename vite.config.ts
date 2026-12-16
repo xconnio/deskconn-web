@@ -47,10 +47,10 @@ export function appConfigDevPlugin(env: Record<string, string>): Plugin {
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
-// The web app's apps on sites of their own, files.deskconn.com (files/) and shell.deskconn.com
-// (shell/): built and deployed apart from the web app, each from its folder. What they share is
+// The web app's apps on sites of their own, files.deskconn.com (files/) and terminal.deskconn.com
+// (terminal/): built and deployed apart from the web app, each from its folder. What they share is
 // src/site; the rest, the apps themselves too, is the web app's (src/, as @).
-export function siteConfig(app: 'files' | 'shell', port: number) {
+export function siteConfig(app: 'files' | 'terminal', port: number) {
   return defineConfig(({ mode }) => ({
     root: here(app),
     envDir: here('.'),
@@ -97,9 +97,9 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       exclude: ['@xconnio/xconn'],
     },
-    // share/, files/ and shell/ are their own apps, with their own configs (npm run share:test).
+    // share/, files/ and terminal/ are their own apps, with their own configs (npm run share:test).
     test: {
-      exclude: [...configDefaults.exclude, 'share/**', 'files/**', 'shell/**'],
+      exclude: [...configDefaults.exclude, 'share/**', 'files/**', 'terminal/**'],
     },
     resolve: {
       alias: {

@@ -38,7 +38,7 @@ const props = defineProps<{
   initialTabs?: number
   initialActiveTab?: number
   initialSessions?: string[]
-  /** One shell and no tab strip: the shell site (shell/) has tabs of its own, a panel in each. */
+  /** One shell and no tab strip: the terminal site (terminal/) has tabs of its own, a panel in each. */
   single?: boolean
   /** Starts the first tab's new shell in this session's directory. */
   prevSession?: string
@@ -527,7 +527,7 @@ async function initTab(tab: TabState) {
     return
   }
 
-  // The shell site: it'd open over the routed session, which an outdated deskconnd doesn't check.
+  // The terminal site: it'd open over the routed session, which an outdated deskconnd doesn't check.
   if (props.single && await tab.session.refusesKey()) {
     if (!tab.closed) notice(tab, BACKEND_UPDATE_MESSAGE)
     return

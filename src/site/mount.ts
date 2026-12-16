@@ -9,7 +9,7 @@ import { installLongPressContextMenu } from '@/utils/longPressContextMenu'
 import { createSiteRouter } from './router'
 import type { Site } from './site'
 
-/** Starts a site (files/, shell/) with its App.vue. */
+/** Starts a site (files/, terminal/) with its App.vue. */
 export function mountSite(App: Component, site: Site) {
   const router = createSiteRouter(site)
   const app = createApp(App)

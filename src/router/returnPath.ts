@@ -1,4 +1,4 @@
-// Apart from the router, so the files and shell sites (src/site) can use it too.
+// Apart from the router, so the files and terminal sites (src/site) can use it too.
 
 // Where a logged-out user was headed (e.g. a CLI login approval link), to come back to
 // once they log in. Kept 10 minutes, as long as a CLI login lasts, so a leftover one

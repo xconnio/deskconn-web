@@ -12,7 +12,7 @@ node_modules
 dist
 dist-share
 dist-files
-dist-shell
+dist-terminal
 dist-ssr
 coverage
 *.local

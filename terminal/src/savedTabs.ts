@@ -1,6 +1,6 @@
 // The open tabs, kept for this browser tab only, as their sessions' tokens are (terminalStream.ts):
 // a refresh attaches to the same shells, and another browser tab starts with none.
-const KEY = 'deskconn-shell-tabs'
+const KEY = 'deskconn-terminal-tabs'
 
 interface SavedTab {
   realm: string

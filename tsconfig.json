@@ -17,7 +17,7 @@
       "path": "./files/tsconfig.app.json"
     },
     {
-      "path": "./shell/tsconfig.app.json"
+      "path": "./terminal/tsconfig.app.json"
     }
   ]
 }

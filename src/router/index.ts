@@ -64,10 +64,10 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
-      path: '/shell/authorize',
-      name: 'shell-authorize',
+      path: '/terminal/authorize',
+      name: 'terminal-authorize',
       component: () => import('../views/SiteAuthorizeView.vue'),
-      props: { app: 'shell' },
+      props: { app: 'terminal' },
       meta: { requiresAuth: true },
     },
     {

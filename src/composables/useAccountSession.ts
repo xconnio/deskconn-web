@@ -9,7 +9,7 @@ import { useMachinesStore } from '@/stores/machines'
 
 /**
  * Signs back in on load and keeps the machine list in step with who's signed in: for the web
- * app and the files and shell sites (files/, shell/) alike, from their App.vue.
+ * app and the files and terminal sites (files/, terminal/) alike, from their App.vue.
  */
 export function useAccountSession(router: Router) {
   const authStore = useAuthStore()

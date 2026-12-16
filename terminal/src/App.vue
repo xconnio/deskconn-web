@@ -122,7 +122,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
   <div class="site-app">
     <SiteBar
       v-if="authStore.isAuthenticated"
-      name="Shell"
+      name="Terminal"
       :class="{ 'site-bar--shell': openRealm }"
       :tabs="stripTabs"
       :active-id="openRealm ? activeId : null"
