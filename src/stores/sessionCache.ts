@@ -9,6 +9,8 @@ import { useSessionEncryptionStore } from './sessionEncryption'
 const DIRECT_TIMEOUT_MS = 10_000
 const REUPGRADE_DELAYS_MS = [1_000, 5_000, 15_000]
 const PROBE_TIMEOUT_MS = 3_000
+// How long refusesKey waits for a direct session to tell.
+const KEY_CHECK_TIMEOUT_MS = 3_000
 
 // Realm -> the session currently upgraded to direct. Keyed to the session (not
 // just the realm) so an old session dropping can't clear a newer one's flag.
@@ -190,6 +192,12 @@ function upgradable(realm: string, routed: Session): Session {
   let closed = false
   let inflight = 0
   const callbacks: Array<(reason: string) => Promise<void>> = []
+  // ponytail: only a direct session can tell; without one in time, the machine passes for a
+  // current one. deskconnd saying which sites it serves, in its ping, would tell routed too.
+  let refused = false
+  let keyChecked!: () => void
+  const keyCheck = new Promise<void>((resolve) => { keyChecked = resolve })
+  setTimeout(keyChecked, KEY_CHECK_TIMEOUT_MS)
 
   async function drop(reason: string) {
     if (closed) return
@@ -218,6 +226,7 @@ function upgradable(realm: string, routed: Session): Session {
         throw err
       }
     },
+    refusesKey: () => keyCheck.then(() => refused),
     isConnected: () => !closed && current.isConnected(),
     onDisconnect: (cb: (reason: string) => Promise<void>) => { callbacks.push(cb) },
     leave: () => drop('wamp.close.close_realm'),
@@ -262,7 +271,12 @@ function upgradable(realm: string, routed: Session): Session {
 
     try {
       // Fails on deskconnd builds without key exchange — nothing to re-key then.
-      const keys = await encryption.exchange(direct).catch(() => null)
+      const keys = await encryption.exchange(direct).catch((err: unknown) => {
+        if (err instanceof Error && err.message === 'wamp.error.authorization_failed') refused = true
+        return null
+      })
+      if (keys) refused = false
+      keyChecked()
       // Swap only while nothing is in flight on routed: an encrypted call or
       // key exchange straddling the swap would decrypt with the wrong keys.
       while (!closed && (inflight > 0 || encryption.isExchanging(realm))) {
@@ -304,7 +318,8 @@ function upgradable(realm: string, routed: Session): Session {
     }
   }
 
-  void upgrade()
+  // Failed, it can't tell: no use waiting on.
+  void upgrade().finally(keyChecked)
 
   return session
 }

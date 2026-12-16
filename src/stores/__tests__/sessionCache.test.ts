@@ -35,6 +35,7 @@ const fake = vi.hoisted(() => {
     routed: null as ReturnType<typeof session> | null,
     directs: [] as ReturnType<typeof session>[],
     failDirect: false,
+    refuseKey: false,
     keys: new Map<string, { encryptKey: string; decryptKey: string }>(),
   }
 })
@@ -55,7 +56,10 @@ vi.mock('../auth', () => ({
 // deskconnd's keys are per session: each fake session's keys carry its name.
 vi.mock('../sessionEncryption', () => ({
   useSessionEncryptionStore: () => ({
-    exchange: async (session: FakeSession) => ({ encryptKey: session.name, decryptKey: session.name }),
+    exchange: async (session: FakeSession) => {
+      if (fake.refuseKey) throw new ApplicationError('wamp.error.authorization_failed')
+      return { encryptKey: session.name, decryptKey: session.name }
+    },
     isExchanging: () => false,
     adopt: (realm: string, keys: { encryptKey: string; decryptKey: string }) => fake.keys.set(realm, { ...keys }),
     invalidate: (realm: string) => fake.keys.delete(realm),
@@ -89,6 +93,7 @@ describe('upgradable desktop session', () => {
     fake.routed = fake.session('routed')
     fake.directs = []
     fake.failDirect = false
+    fake.refuseKey = false
     fake.keys.clear()
     fake.keys.set(realm, { encryptKey: 'routed', decryptKey: 'routed' })
   })
@@ -127,6 +132,20 @@ describe('upgradable desktop session', () => {
     expect(store.isDirect(realm)).toBe(true)
     expect(await callOn(session)).toBe('direct1')
     expect(fake.keys.get(realm)?.encryptKey).toBe('direct1')
+  })
+
+  it('tells a machine that refuses the key from one that takes it or has no direct', async () => {
+    expect(await (await connect()).session.refusesKey()).toBe(false)
+
+    useSessionCacheStore().invalidateAll()
+    fake.routed = fake.session('routed2')
+    fake.refuseKey = true
+    expect(await (await connect()).session.refusesKey()).toBe(true)
+
+    useSessionCacheStore().invalidateAll()
+    fake.routed = fake.session('routed3')
+    fake.failDirect = true
+    expect(await (await connect()).session.refusesKey()).toBe(false)
   })
 
   it('falls back to routed with its keys when direct drops, without disconnecting', async () => {
