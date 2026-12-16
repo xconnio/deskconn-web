@@ -6,11 +6,8 @@ import {
   CryptoSignAuthenticator,
   WAMPCRAAuthenticator,
   WebTransportConnection,
-  WebRTCConnection,
   type Session as CoreSession,
-  type DataChannel,
   type ClientAuthenticator,
-  type Serializer,
   type Result,
   type RPCStream,
 } from '@xconnio/xconn'
@@ -27,7 +24,7 @@ type Dictionary = Record<string, unknown>
 
 export type Session = Pick<OwnedSession, keyof OwnedSession>
 
-class OwnedSession {
+export class OwnedSession {
   constructor(
     native: CoreSession,
     private readonly transport?: WebTransportConnection,
@@ -49,6 +46,12 @@ class OwnedSession {
    * refuses all it does. */
   async refusesKey(): Promise<boolean> {
     return false
+  }
+
+  /** The one session an operation runs on, for all it does: a desktop's session picks the direct
+   * or the routed one (see managedSession.ts), any other is its own. */
+  pin(): Session {
+    return this
   }
 
   async call(uri: string, args: unknown[] = [], kwargs: Dictionary = {}, options: Dictionary = {}) {
@@ -224,120 +227,4 @@ export function connectWebTransportCryptosign(
   hashes?: WebTransportCertHash[],
 ) {
   return connectTransport(url, realm, new CryptoSignAuthenticator(authId, key), hashes)
-}
-
-export class ClientConfig {
-  constructor(
-    readonly realm: string,
-    readonly offerProcedure: string,
-    // Topics name the candidate receiver: answerer, then offerer.
-    readonly localCandidatesTopic: string,
-    readonly remoteCandidatesTopic: string,
-    readonly serializer: Serializer,
-    readonly authenticator: ClientAuthenticator,
-    readonly session: Session,
-    readonly iceServers: RTCIceServer[],
-  ) {}
-}
-
-/** DOM event adapter for the app's encrypted raw-channel protocols. */
-export class DirectChannel extends EventTarget {
-  onmessage: ((event: MessageEvent) => void) | null = null
-  onclose: (() => void) | null = null
-  onerror: (() => void) | null = null
-  private closed = false
-
-  constructor(private readonly channel: DataChannel) {
-    super()
-    channel.onDisconnect(() => this.closedEvent())
-    void this.read()
-  }
-
-  override addEventListener(type: 'message', listener: (event: MessageEvent) => void): void
-  override addEventListener(type: string, listener: EventListenerOrEventListenerObject | null): void
-  override addEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject | ((event: MessageEvent) => void) | null,
-  ): void {
-    super.addEventListener(type, listener as EventListener)
-  }
-
-  override removeEventListener(type: 'message', listener: (event: MessageEvent) => void): void
-  override removeEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject | null,
-  ): void
-  override removeEventListener(
-    type: string,
-    listener: EventListenerOrEventListenerObject | ((event: MessageEvent) => void) | null,
-  ): void {
-    super.removeEventListener(type, listener as EventListener)
-  }
-
-  get bufferedAmount() {
-    return this.channel.bufferedAmount
-  }
-
-  waitBufferedBelow(threshold: number) {
-    return this.channel.waitBufferedBelow(threshold)
-  }
-
-  send(data: string | Uint8Array) {
-    void this.channel.send(data).catch(() => {
-      this.dispatchEvent(new Event('error'))
-      this.onerror?.()
-      this.close()
-    })
-  }
-
-  private async read() {
-    try {
-      while (!this.closed) {
-        const value = await this.channel.receive()
-        const data = typeof value === 'string' ? value : new Uint8Array(value).buffer
-        const event = new MessageEvent('message', { data })
-        this.dispatchEvent(event)
-        this.onmessage?.(event)
-      }
-    } catch {
-      this.closedEvent()
-    }
-  }
-
-  private closedEvent() {
-    if (this.closed) return
-    this.closed = true
-    this.dispatchEvent(new Event('close'))
-    this.onclose?.()
-  }
-
-  close() {
-    this.closedEvent()
-    void this.channel.close().catch(() => {})
-  }
-}
-
-export class WebRTCSession {
-  constructor(
-    readonly connection: WebRTCConnection,
-    private readonly session: CoreSession,
-  ) {
-    markRaw(this)
-  }
-
-  isConnected() {
-    return this.session.isConnected()
-  }
-
-  async openDataChannel(label: string) {
-    return new DirectChannel(await this.connection.openChannel(label))
-  }
-}
-
-export async function connectWAMP(config: ClientConfig): Promise<[Session, WebRTCSession]> {
-  const peer = await WebRTCConnection.connect(config.session.native, config.realm, config)
-  return [
-    new OwnedSession(peer, undefined, () => peer.connection.close()),
-    new WebRTCSession(peer.connection, peer),
-  ]
 }

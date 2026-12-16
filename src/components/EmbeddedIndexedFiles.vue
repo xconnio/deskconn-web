@@ -3,15 +3,10 @@ import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick, watch } fr
 import { type Session } from '@/services/xconn'
 
 import { useSessionCacheStore } from '@/stores/sessionCache'
-import { useSessionEncryptionStore } from '@/stores/sessionEncryption'
+import { encryptedCall } from '@/utils/encryptedCall'
 import { useCapabilitiesStore } from '@/stores/capabilities'
 import { useSettingsStore } from '@/stores/settings'
 import { useEntryNavigation } from '@/composables/useEntryNavigation'
-import {
-  encryptPayload,
-  decryptPayload,
-  type EncryptionKeys,
-} from '@/utils/encryption'
 import {
   DESKTOP_OFFLINE_MESSAGE,
   formatDesktopError,
@@ -57,7 +52,6 @@ const emit = defineEmits<{
 }>()
 
 const sessionCacheStore = useSessionCacheStore()
-const sessionEncryptionStore = useSessionEncryptionStore()
 const capabilitiesStore = useCapabilitiesStore()
 const settingsStore = useSettingsStore()
 
@@ -76,7 +70,6 @@ const isGridView    = ref(window.innerWidth >= 768)
 const nextCursor = ref<Record<string, string> | undefined>(undefined)
 const hasMore    = ref(false)
 const activeSession = shallowRef<Session | null>(null)
-let activeKeys: EncryptionKeys | null = null
 let activeCategories: string[] = []
 
 const previewSession = shallowRef<Session | null>(null)
@@ -210,20 +203,14 @@ function formatDate(value: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(d)
 }
 
-async function queryIndex(
+function queryIndex(
   sess: Session,
-  keys: EncryptionKeys,
   categories: string[],
   cursor?: Record<string, string>,
 ): Promise<IndexQueryResult> {
-  const payload      = { categories, cursor, limit: PAGE_SIZE }
-  const payloadBytes = new TextEncoder().encode(JSON.stringify(payload))
-  const encrypted    = encryptPayload(payloadBytes, keys.encryptKey)
-  const result       = await sess.call(procedureIndexQuery, [encrypted])
-  const enc          = result.args?.[0] as Uint8Array
-  if (!enc?.length) throw new Error('Empty response from index service')
-  const decrypted    = decryptPayload(enc, keys.decryptKey)
-  return JSON.parse(new TextDecoder().decode(decrypted)) as IndexQueryResult
+  return encryptedCall<IndexQueryResult>(
+    sess, procedureIndexQuery, { categories, cursor, limit: PAGE_SIZE },
+    capabilitiesStore.keyExchange(props.realm, props.category))
 }
 
 // Older backends ignore `categories`/`cursor`/`limit` and return every
@@ -242,11 +229,11 @@ function reportError(err: unknown, fallback: string) {
 
 async function loadMore() {
   if (!hasMore.value || isLoadingMore.value) return
-  if (!activeSession.value || !activeKeys) return
+  if (!activeSession.value) return
 
   isLoadingMore.value = true
   try {
-    const result = await queryIndex(activeSession.value, activeKeys, activeCategories, nextCursor.value)
+    const result = await queryIndex(activeSession.value, activeCategories, nextCursor.value)
     const page = filterToCategories(result.entries ?? [], activeCategories)
     entries.value = [...entries.value, ...page]
     nextCursor.value = result.next_cursor
@@ -297,7 +284,6 @@ async function load() {
   nextCursor.value    = undefined
   hasMore.value       = false
   activeSession.value = null
-  activeKeys          = null
 
   let sess: Session | null = null
   try {
@@ -320,23 +306,16 @@ async function load() {
   isLoading.value    = true
 
   try {
-    // Shared across every window on this realm's session (see
-    // sessionEncryption.ts) — media-app keeps only one key per session, so
-    // Pictures, Videos and Documents all have to reuse the same one.
-    const keys = await sessionEncryptionStore.getOrExchange(
-      sess, props.realm, capabilitiesStore.keyExchange(props.realm, props.category))
-
     const backendCat = viewConfig.value.backendCategory
     const categories = backendCat !== null ? [backendCat] : ['pdfs', 'texts', 'documents']
 
-    const result = await queryIndex(sess, keys, categories)
+    const result = await queryIndex(sess, categories)
     indexStatus.value = result.status
     if (result.status === 'ready') {
       entries.value     = filterToCategories(result.entries ?? [], categories)
       nextCursor.value  = result.next_cursor
       hasMore.value     = result.has_more ?? false
       activeSession.value = sess
-      activeKeys          = keys
       activeCategories    = categories
     }
   } catch (err) {

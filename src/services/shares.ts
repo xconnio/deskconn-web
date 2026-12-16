@@ -62,13 +62,12 @@ export async function publicLinkKeys(rawId: Uint8Array, secret: Uint8Array) {
 }
 
 /**
- * Shares path on the machine (machine: its session and realm; desktopAuthid: its ID with the
+ * Shares path on the machine (machine: its session; desktopAuthid: its ID with the
  * account service). Returns the link to send.
  */
 export async function createShare(
   cloud: WampSession,
   machine: Session,
-  realm: string,
   desktopAuthid: string,
   path: string,
   options: ShareOptions,
@@ -97,7 +96,6 @@ export async function createShare(
   if (!cloud.native.isConnected()) throw new ShareServiceError('Signed out of DeskConn. Sign in again to share.')
   const added = await encryptedCall<{ content_type: string; name: string; size: number }>(
     machine,
-    realm,
     'com.deskconn.admin.share.add',
     add,
   )

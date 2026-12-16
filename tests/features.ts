@@ -1,5 +1,5 @@
-import { AnonymousAuthenticator, MsgPackSerializer } from '@xconnio/xconn'
-import { ClientConfig, connectTransport, connectWAMP } from '../src/services/xconn'
+import { AnonymousAuthenticator, MsgPackSerializer, WebRTCConnection } from '@xconnio/xconn'
+import { OwnedSession, connectTransport } from '../src/services/xconn'
 import { requestRange, uploadFile } from '../src/services/fileStream'
 import { openShell } from '../src/services/shellStream'
 import type { WampSession } from '../src/services/wamp'
@@ -117,23 +117,20 @@ export async function exercise(fixture: Record<string, string>) {
   )
   try {
     await features(routed, fixture, 'routed')
-    const [direct, rtc] = await connectWAMP(
-      new ClientConfig(
-        fixture.realm!,
-        'offer',
-        'to-provider',
-        'to-client',
-        new MsgPackSerializer(),
-        new AnonymousAuthenticator(),
-        routed,
-        [],
-      ),
-    )
+    const native = await WebRTCConnection.connect(routed.native, fixture.realm!, {
+      offerProcedure: 'offer',
+      localCandidatesTopic: 'to-provider',
+      remoteCandidatesTopic: 'to-client',
+      serializer: new MsgPackSerializer(),
+      authenticator: new AnonymousAuthenticator(),
+      iceServers: [],
+    })
+    const direct = new OwnedSession(native)
     try {
       await features(direct, fixture, 'direct')
     } finally {
       await direct.close()
-      await rtc.connection.close()
+      await native.connection.close()
     }
     check(routed.isConnected(), 'Closing direct session closed signaling')
     return {

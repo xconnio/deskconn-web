@@ -7,7 +7,6 @@ import {
   WAMPCRAAuthenticator,
   CryptoSignAuthenticator,
 } from '@/services/xconn'
-import { connectWAMP, ClientConfig, type WebRTCSession } from '@/services/xconn'
 
 import { WAMP_WT_URL, WAMP_WT_CERT_URL, WAMP_REALM } from '../config'
 
@@ -106,9 +105,5 @@ export const wampService = {
     return creds.privateKey
       ? connectWebTransportCryptosign(creds.url, realm, creds.authId, creds.privateKey)
       : connectWebTransportCRA(creds.url, realm, creds.authId, creds.password ?? '')
-  },
-
-  async shellWithWebRTC(config: ClientConfig): Promise<[Session, WebRTCSession]> {
-    return connectWAMP(config)
   },
 }
