@@ -1,10 +1,9 @@
 /**
  * Client side of `com.deskconn.git.status` / `.git.original` (see
- * filegit.go). Same encrypt/call/decrypt shape as TextEditor.vue's saveFile and
- * EmbeddedDesktopFiles.vue's callFileOperation.
+ * filegit.go).
  */
 import type { Session } from '@/services/xconn'
-import { encryptPayload, decryptPayload, type EncryptionKeys } from '@/utils/encryption'
+import { encryptedCall } from '@/utils/encryptedCall'
 
 const procedureGitStatus = 'com.deskconn.git.status'
 const procedureGitOriginal = 'com.deskconn.git.original'
@@ -32,22 +31,10 @@ export interface GitOriginalResult {
   content: string
 }
 
-async function callGitProcedure<T>(session: Session, keys: EncryptionKeys, procedure: string, path: string): Promise<T> {
-  const payloadBytes = new TextEncoder().encode(JSON.stringify({ path }))
-  const encrypted = encryptPayload(payloadBytes, keys.encryptKey)
-
-  const result = await session.call(procedure, [encrypted])
-  const encryptedResult = result.args?.[0] as Uint8Array
-  if (!encryptedResult?.length) throw new Error('Empty response from remote git query')
-
-  const decrypted = decryptPayload(encryptedResult, keys.decryptKey)
-  return JSON.parse(new TextDecoder().decode(decrypted)) as T
+export function fetchGitStatus(session: Session, path: string): Promise<GitStatusResult> {
+  return encryptedCall<GitStatusResult>(session, procedureGitStatus, { path })
 }
 
-export function fetchGitStatus(session: Session, keys: EncryptionKeys, path: string): Promise<GitStatusResult> {
-  return callGitProcedure<GitStatusResult>(session, keys, procedureGitStatus, path)
-}
-
-export function fetchGitOriginal(session: Session, keys: EncryptionKeys, path: string): Promise<GitOriginalResult> {
-  return callGitProcedure<GitOriginalResult>(session, keys, procedureGitOriginal, path)
+export function fetchGitOriginal(session: Session, path: string): Promise<GitOriginalResult> {
+  return encryptedCall<GitOriginalResult>(session, procedureGitOriginal, { path })
 }

@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
-import { AnonymousAuthenticator, MsgPackSerializer, Result } from '@xconnio/xconn'
-import { ClientConfig, connectTransport, connectWAMP } from '../src/services/xconn'
+import { AnonymousAuthenticator, Result } from '@xconnio/xconn'
+import { connectTransport } from '../src/services/xconn'
+import { ManagedSession } from '../src/services/managedSession'
 
 function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message)
@@ -45,82 +46,66 @@ export async function exercise(server: Record<string, string>) {
     reader.releaseLock()
     writer.releaseLock()
 
-    const observer = await routed.openSession('realm', new AnonymousAuthenticator())
-    let clientCandidates = 0
-    let serverCandidates = 0
-    const outbound = await observer.native
-      .subscribe('to-provider', () => {
-        clientCandidates++
-      })
-    const inbound = await observer.native
-      .subscribe('to-client', () => {
-        serverCandidates++
-      })
-    stage = 'WebRTC connect'
-    const [direct, rtc] = await connectWAMP(
-      new ClientConfig(
-        'realm',
-        'offer',
-        'to-provider',
-        'to-client',
-        new MsgPackSerializer(),
-        new AnonymousAuthenticator(),
-        routed,
-        [],
-      ),
-    )
-    try {
-      check((await direct.call('echo', [42])).args[0] === 42, 'Direct RPC failed')
-      check(
-        clientCandidates > 0 && serverCandidates > 0,
-        'Legacy ICE topic directions were reversed',
-      )
-      stage = 'progressive RPC'
-      const registration = await direct.native
-        .register('app.progress', async (invocation) => {
-          await invocation.sendProgress(['first'])
-          await invocation.sendProgress(['second'])
-          return new Result(['done'])
-        })
-      try {
-        const call = await routed.callProgress('app.progress')
-        const chunks: unknown[] = []
-        call.registerProgress((value) => chunks.push(value.args[0]))
-        check((await call.finalResultPromise).args[0] === 'done', 'Progressive final result lost')
-        check(chunks.join() === 'first,second', 'Progressive chunks reordered')
-      } finally {
-        await registration.unregister()
-      }
-
-      stage = 'raw channel'
-      const channel = await rtc.openDataChannel('packets')
-      try {
-        const message = new Promise<MessageEvent>((resolve) =>
-          channel.addEventListener('message', resolve),
-        )
-        channel.send('{"public_key":"test"}')
-        check((await message).data === '{"public_key":"test"}', 'Text key-exchange packet changed')
-        const binary = new Promise<MessageEvent>((resolve) =>
-          channel.addEventListener('message', resolve),
-        )
-        const data = new Uint8Array(65024).fill(127)
-        channel.send(data)
-        await channel.waitBufferedBelow(0)
-        const received = new Uint8Array((await binary).data)
-        check(
-          received.length === data.length && received.every((value) => value === 127),
-          'Raw encrypted envelope changed',
-        )
-      } finally {
-        channel.close()
-      }
-    } finally {
-      await direct.leave()
-      await outbound.unsubscribe()
-      await inbound.unsubscribe()
-      await observer.leave()
+    // The fixture's "edge" realm answers app.path on both paths, and advertises the direct one.
+    stage = 'managed session'
+    const machine = await routed.openSession('edge', new AnonymousAuthenticator())
+    await machine.native.register('com.deskconn.ping', () => new Result())
+    const hub = await routed.openSession('edge', new AnonymousAuthenticator())
+    const modes: boolean[] = []
+    const session = new ManagedSession(
+      hub, async () => new AnonymousAuthenticator(), (direct) => modes.push(direct))
+    let disconnects = 0
+    session.onDisconnect(() => { disconnects++ })
+    const path = async () => (await session.call('app.path')).args[0]
+    const direct = async () => {
+      for (let i = 0; i < 1000 && !modes.at(-1); i++) await new Promise((r) => setTimeout(r, 10))
+      check(modes.at(-1), 'Direct session was not negotiated')
     }
-    check(routed.isConnected(), 'Direct cleanup closed borrowed signaling')
+    try {
+      check((await path()) === 'routed', 'The session waited for WebRTC')
+      let events = 0
+      await session.native.subscribe('app.event', () => { events++ })
+      await direct()
+      check((await path()) === 'direct', 'Calls did not move to WebRTC')
+
+      stage = 'progressive RPC'
+      const native = session.pin().native as ReturnType<typeof session.pin>['native'] & {
+        connection: { close(): Promise<void> }
+      }
+      await native.register('app.progress', async (invocation) => {
+        await invocation.sendProgress(['first'])
+        await invocation.sendProgress(['second'])
+        return new Result(['done'])
+      })
+      const call = await session.callProgress('app.progress')
+      const chunks: unknown[] = []
+      call.registerProgress((value) => chunks.push(value.args[0]))
+      check((await call.finalResultPromise).args[0] === 'done', 'Progressive final result lost')
+      check(chunks.join() === 'first,second', 'Progressive chunks reordered')
+
+      stage = 'direct stream'
+      const upload = await session.openRPCStream('rpc.upload', true)
+      const input = upload.writable.getWriter()
+      const output = upload.readable.getReader()
+      await input.write(new Uint8Array([1, 2, 3]))
+      check((await output.read()).value?.join() === '1,2,3', 'Direct stream bytes changed')
+
+      stage = 'fallback'
+      const ended = output.read().then(({ done }) => done, () => true)
+      await native.connection.close()
+      check(await ended, 'A stream outlived its direct session')
+      check((await path()) === 'routed', 'Calls did not fall back')
+      await machine.native.publish('app.event').acknowledge()
+      await direct()
+      check((await path()) === 'direct', 'WebRTC was not negotiated again')
+      check(events === 1, 'The subscription did not survive the fallback')
+      check(disconnects === 0 && session.isConnected(), 'Losing WebRTC closed the session')
+    } finally {
+      await session.leave()
+      await machine.leave()
+    }
+    check(disconnects === 1 && !hub.isConnected(), 'Leaving left a session open')
+    check(routed.isConnected(), 'Leaving a desktop closed the shared connection')
     return { rpc: true, relay: true, webrtc: true, progressiveResults: true }
   } catch (error) {
     throw new Error(`${stage}: ${String(error)}`, { cause: error })

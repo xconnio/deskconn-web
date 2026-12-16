@@ -4,8 +4,8 @@
  * open/save picker) can reuse the same parsing and pre-pagination protocol
  * fallback without duplicating it.
  */
-import type { Session } from '@/services/xconn'
-import { encryptPayload, decryptPayload, type EncryptionKeys } from '@/utils/encryption'
+import { ApplicationError, type Session } from '@/services/xconn'
+import { encryptedRequest } from '@/utils/encryptedCall'
 import type { FileBrowseResult, FileEntry } from '@/types'
 
 const procedureFileBrowse = 'com.deskconn.file.browse'
@@ -92,24 +92,17 @@ export function parseBrowseResult(raw: unknown): FileBrowseResult {
  * browse UIs, e.g. Files and the text editor's picker, run this concurrently and
  * must not share one global fallback flag).
  */
-export function createFileBrowser(session: Session, getKeys: () => EncryptionKeys | null) {
+export function createFileBrowser(session: Session, isEncrypted: () => boolean = () => true) {
   let legacyBrowseProtocol = false
   let hasProbedBrowseProtocol = false
 
   async function callFileBrowse(payloadText: string): Promise<FileBrowseResult> {
-    const keys = getKeys()
     let browse: FileBrowseResult | undefined
 
-    if (keys) {
-      const payloadBytes = new TextEncoder().encode(payloadText)
-      const encryptedPayload = encryptPayload(payloadBytes, keys.encryptKey)
-      const result = await session.call(procedureFileBrowse, [encryptedPayload])
-
-      const encryptedBytes = result.args?.[0] as Uint8Array
-      if (!encryptedBytes?.length) throw new Error('Empty response from remote file browser')
-
-      const decrypted = decryptPayload(encryptedBytes, keys.decryptKey)
-      browse = parseBrowseResult(JSON.parse(new TextDecoder().decode(decrypted)))
+    if (isEncrypted()) {
+      const result = await encryptedRequest(session, procedureFileBrowse, payloadText)
+      if (result === undefined) throw new Error('Empty response from remote file browser')
+      browse = parseBrowseResult(JSON.parse(result))
     } else {
       const result = await session.call(procedureFileBrowse, [payloadText])
       browse = result.args?.[0] ? parseBrowseResult(result.args[0]) : undefined
@@ -135,7 +128,8 @@ export function createFileBrowser(session: Session, getKeys: () => EncryptionKey
       // JSON text as a path). Once we know which protocol works, later errors
       // (bad path, permissions, etc.) are real and must surface normally rather
       // than triggering another silent retry.
-      if (hasProbedBrowseProtocol) throw err
+      // An interrupted call says nothing about the protocol either: the backend didn't answer.
+      if (hasProbedBrowseProtocol || !(err instanceof ApplicationError)) throw err
       hasProbedBrowseProtocol = true
 
       try {

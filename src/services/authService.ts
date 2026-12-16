@@ -1,5 +1,3 @@
-import { ClientConfig, MsgPackSerializer, type ClientAuthenticator } from '@/services/xconn'
-
 import { wampService, type WampSession } from './wamp'
 import type { Desktop, DesktopInvite, DesktopUserAccess, ReceivedInvite } from '../types'
 import { REGISTRATION_AUTHID, REGISTRATION_PRIVATE_KEY, WAMP_REALM } from '../config'
@@ -212,28 +210,5 @@ export const authService = {
 
   async shellDesktop(authId: string, privateKey: string, realm: string) {
      return await wampService.connectWithCryptosign(authId, privateKey, realm)
-  },
-
-  // Signals over the already-connected routed session, so direct setup needs no
-  // second router connection.
-  async shellWebRTCDesktop(authenticator: ClientAuthenticator, realm: string, session: WampSession) {
-    const procedureWebRTCOffer = 'com.deskconn.webrtc.offer'
-    const topicAnswererOnCandidate = 'com.deskconn.webrtc.answerer.on_candidate'
-    const topicOffererOnCandidate = 'com.deskconn.webrtc.offerer.on_candidate'
-
-    const iceServers: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302'] }]
-
-    const config = new ClientConfig(
-      realm,
-      procedureWebRTCOffer,
-      topicAnswererOnCandidate,
-      topicOffererOnCandidate,
-      new MsgPackSerializer(),
-      authenticator,
-      session,
-      iceServers,
-    )
-
-    return await wampService.shellWithWebRTC(config)
   },
 }

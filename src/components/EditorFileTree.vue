@@ -2,7 +2,6 @@
 import { computed, nextTick, onUnmounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import type { Session } from '@/services/xconn'
 import type { FileEntry } from '@/types'
-import type { EncryptionKeys } from '@/utils/encryption'
 import { createFileBrowser } from '@/utils/fileBrowse'
 import { fetchGitStatus, type GitFileStatus } from '@/utils/git'
 import { onFileChanged } from '@/utils/fileChanges'
@@ -15,7 +14,6 @@ const props = defineProps<{
   realm: string
   rootPath: string
   rootName: string
-  keys: EncryptionKeys
   /** State of the editor's code review toggle for its focused tab. */
   reviewActive?: boolean
   reviewDisabled?: boolean
@@ -28,7 +26,7 @@ const emit = defineEmits<{
   'toggle-review': []
 }>()
 
-const fileBrowser = shallowRef(createFileBrowser(props.session, () => props.keys))
+const fileBrowser = shallowRef(createFileBrowser(props.session))
 const rootEntries = ref<FileEntry[]>([])
 const rootError = ref('')
 const rootLoading = ref(false)
@@ -40,7 +38,7 @@ const statusByPath = ref(new Map<string, GitFileStatus>())
 
 async function loadStatus() {
   try {
-    const result = await fetchGitStatus(props.session, props.keys, props.rootPath)
+    const result = await fetchGitStatus(props.session, props.rootPath)
     const map = new Map<string, GitFileStatus>()
     for (const entry of result.entries ?? []) map.set(entry.path, entry.status)
     statusByPath.value = map

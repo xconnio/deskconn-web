@@ -29,7 +29,7 @@ async function load() {
     if (!session) throw new Error('Desktop is offline.')
     const result = await session.call('io.xconn.deskconn.manifest.get', [props.appId])
     const loaded = new ManifestApp(result.args?.[0] as Record<string, unknown>)
-    caller.value = (procedure, arg) => encryptedCall(session, props.realm, procedure, arg, loaded.keyExchange)
+    caller.value = (procedure, arg) => encryptedCall(session, procedure, arg, loaded.keyExchange)
     app.value = loaded
   } catch (e) {
     error.value = formatDesktopError(e)

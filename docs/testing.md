@@ -30,9 +30,10 @@ XCONN_TRANSPORT_PEER="$PWD/../xconn/target/debug/examples/transport_peer" \
   npm run test:transports
 ```
 
-The tests cover RPC payloads, progressive results, connection ownership,
-relay bytes/cancellation, and full-size raw WebRTC packets. They use loopback
-endpoints; they do not establish real-world NAT traversal coverage.
+The tests cover RPC payloads, progressive results, connection ownership, relay
+bytes/cancellation, and a desktop session's upgrade to WebRTC, fallback to the routed
+session and upgrade again. They use loopback endpoints; they do not establish real-world
+NAT traversal coverage.
 
 ## DeskConn feature interoperability
 

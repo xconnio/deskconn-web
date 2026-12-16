@@ -13,15 +13,11 @@ import { filesOnlyKey } from '@/composables/filesOnly'
 import { floatingWindowActionsKey, floatingWindowMenuKey, floatingWindowMobileKey, floatingWindowToolbarKey } from '@/composables/floatingWindowToolbar'
 import type { FileBrowseResult, FileEntry } from '@/types'
 import { parseFileEntry, createFileBrowser } from '@/utils/fileBrowse'
-import { encryptedCall } from '@/utils/encryptedCall'
+import { encryptedCall, encryptedRequest } from '@/utils/encryptedCall'
 import { useAuthStore } from '@/stores/auth'
 import { useMachinesStore } from '@/stores/machines'
 import { createShare } from '@/services/shares'
-import {
-  encryptPayload,
-  decryptPayload,
-  type EncryptionKeys,
-} from '@/utils/encryption'
+import { encryptPayload, decryptPayload } from '@/utils/encryption'
 import { uploadFileToPath } from '@/utils/fileUpload'
 import { notifyFileChanged } from '@/utils/fileChanges'
 import DownloadToast from '@/components/DownloadToast.vue'
@@ -124,7 +120,8 @@ const inWindow = !!menuHostRef
 const appBarTarget = computed(() => (windowMobile?.value ? actionsHostRef?.value ?? null : null))
 
 const session = shallowRef<Session | null>(null)
-const encryptionKeys = ref<EncryptionKeys | null>(null)
+// Off only on machines too old for a key exchange.
+const isEncrypted = ref(false)
 const isConnecting = ref(true)
 const isLoading = ref(false)
 const errorMessage = ref('')
@@ -371,7 +368,7 @@ function resetExplorerState() {
   hasMore.value = false
   isLoadingMore.value = false
   fileBrowser = null
-  encryptionKeys.value = null
+  isEncrypted.value = false
   navHistory.value = []
   navHistoryIndex.value = -1
   supportedFileProcedures.value = {
@@ -392,11 +389,9 @@ function resetExplorerState() {
 async function performKeyExchange(): Promise<boolean> {
   if (!session.value) return false
 
-  // Shared across every window on this realm's session (see
-  // sessionEncryption.ts) — the backend keeps only one key per session, so
-  // Files/Pictures/an Image Viewer save all have to reuse the same one.
   try {
-    encryptionKeys.value = await sessionEncryptionStore.getOrExchange(session.value, props.realm)
+    await sessionEncryptionStore.secure(session.value)
+    isEncrypted.value = true
     return true
   } catch (error) {
     if (isNoSuchProcedureException(error)) {
@@ -407,7 +402,7 @@ async function performKeyExchange(): Promise<boolean> {
 }
 
 async function probeFileOperation(procedure: string): Promise<boolean> {
-  if (!session.value || !encryptionKeys.value) return false
+  if (!session.value || !isEncrypted.value) return false
 
   try {
     await callFileOperation(procedure, {})
@@ -422,7 +417,7 @@ async function probeFileOperation(procedure: string): Promise<boolean> {
 }
 
 async function detectFileOperationSupport() {
-  if (!session.value || !encryptionKeys.value) {
+  if (!session.value || !isEncrypted.value) {
     supportedFileProcedures.value = {
       rename: false,
       delete: false,
@@ -483,7 +478,7 @@ async function loadThumbnails(entries: FileEntry[]) {
 
   for (let i = 0; i < paths.length && gen === thumbnailGeneration; i += THUMBNAIL_BATCH) {
     try {
-      apply(await encryptedCall(sess, props.realm, procedureFileThumbnails, { paths: paths.slice(i, i + THUMBNAIL_BATCH) }))
+      apply(await encryptedCall(sess, procedureFileThumbnails, { paths: paths.slice(i, i + THUMBNAIL_BATCH) }))
     } catch {
       return
     }
@@ -589,7 +584,7 @@ async function connectDesktopSession() {
 
   try {
     session.value = await sessionCacheStore.acquire(props.realm)
-    fileBrowser = session.value ? createFileBrowser(session.value, () => encryptionKeys.value) : null
+    fileBrowser = session.value ? createFileBrowser(session.value, () => isEncrypted.value) : null
   } catch (error) {
     errorMessage.value = formatError(error)
     session.value = null
@@ -844,9 +839,8 @@ function onSearchQueryInput() {
 }
 
 async function executeSearch(query: string) {
-  if (!session.value || !encryptionKeys.value) return
+  if (!session.value || !isEncrypted.value) return
   const gen = ++searchGeneration
-  const keys = encryptionKeys.value
   const searchPath = currentBrowse.value?.path || ''
 
   fileSearchResults.value = []
@@ -854,13 +848,14 @@ async function executeSearch(query: string) {
   fileSearching.value = true
 
   try {
+    const { session: searchSession, keys } = await sessionEncryptionStore.secure(session.value)
     const payloadBytes = new TextEncoder().encode(
       JSON.stringify({ path: searchPath, query, show_hidden: showHiddenFiles.value }),
     )
     const encrypted = encryptPayload(payloadBytes, keys.encryptKey)
 
     type CallResult = Awaited<ReturnType<Session['call']>>
-    const progressResult: any = await session.value.callProgress(procedureFileSearch, [encrypted]) // eslint-disable-line @typescript-eslint/no-explicit-any
+    const progressResult: any = await searchSession.callProgress(procedureFileSearch, [encrypted]) // eslint-disable-line @typescript-eslint/no-explicit-any
 
     progressResult.registerProgress((result: CallResult) => {
       if (gen !== searchGeneration) return
@@ -983,7 +978,7 @@ async function confirmShare() {
   isOperating.value = true
   operationError.value = ''
   try {
-    shareLink.value = await createShare(cloud, session.value, props.realm, shareMachine.value.authid, actionSheetEntry.value.path, {
+    shareLink.value = await createShare(cloud, session.value, shareMachine.value.authid, actionSheetEntry.value.path, {
       recipients,
       expiresInDays: shareForm.days,
       maxDownloads,
@@ -1028,20 +1023,11 @@ function copyToClipboard() {
 }
 
 async function callFileOperation(procedure: string, payload: object): Promise<void> {
-  if (!session.value || !encryptionKeys.value) {
+  if (!session.value || !isEncrypted.value) {
     throw new Error('No active encrypted session. Please reconnect.')
   }
 
-  const keys = encryptionKeys.value
-  const payloadBytes = new TextEncoder().encode(JSON.stringify(payload))
-  const encrypted = encryptPayload(payloadBytes, keys.encryptKey)
-
-  const result = await session.value.call(procedure, [encrypted])
-
-  const encryptedResult = result.args?.[0]
-  if (encryptedResult) {
-    decryptPayload(encryptedResult as Uint8Array, keys.decryptKey)
-  }
+  await encryptedRequest(session.value, procedure, JSON.stringify(payload))
 }
 
 async function confirmRename() {

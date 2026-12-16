@@ -23,7 +23,7 @@ import { useSessionEncryptionStore } from '@/stores/sessionEncryption'
 import { streamFileCat } from '@/utils/fileCat'
 import { buildEditPatch } from '@/utils/textPatch'
 import { downloadBlob } from '@/utils/download'
-import { encryptPayload, decryptPayload, type EncryptionKeys } from '@/utils/encryption'
+import { encryptedRequest } from '@/utils/encryptedCall'
 import { formatSize } from '@/utils/fileTypes'
 import { formatDesktopError, isDesktopOfflineError, isEditConflictError } from '@/utils/desktopError'
 import { createFileBrowser } from '@/utils/fileBrowse'
@@ -103,7 +103,7 @@ const sessionCacheStore = useSessionCacheStore()
 const ownSession = shallowRef<Session | null>(null)
 const activeSession = computed(() => props.session ?? ownSession.value)
 const initError = ref('')
-const encryptionKeys = ref<EncryptionKeys | null>(null)
+const isSecure = ref(false)
 const fileBrowser = shallowRef<ReturnType<typeof createFileBrowser> | null>(null)
 
 async function bootstrapSession() {
@@ -119,13 +119,14 @@ async function bootstrapSession() {
   if (!session) return
 
   try {
-    encryptionKeys.value = await sessionEncryptionStore.getOrExchange(session, props.realm)
+    await sessionEncryptionStore.secure(session)
+    isSecure.value = true
   } catch (err) {
     if (isDesktopOfflineError(err)) sessionCacheStore.reportUnreachable(props.realm)
     initError.value = formatDesktopError(err, 'Failed to establish a secure session')
     return
   }
-  fileBrowser.value = createFileBrowser(session, () => encryptionKeys.value)
+  fileBrowser.value = createFileBrowser(session)
 }
 
 // ── Tabs ────────────────────────────────────────────────────────────────────
@@ -422,12 +423,12 @@ function addBlankTab(pane = focusedPane.value) {
 
 async function loadGitBaseline(doc: DocState) {
   const session = activeSession.value
-  if (!doc.entry || !session || !encryptionKeys.value) {
+  if (!doc.entry || !session || !isSecure.value) {
     doc.gitBaselineLoaded = true
     return
   }
   try {
-    const result = await fetchGitOriginal(session, encryptionKeys.value, doc.entry.path)
+    const result = await fetchGitOriginal(session, doc.entry.path)
     doc.gitOriginalContent = result.is_new ? '' : result.content
     doc.gitIsRepo = result.is_repo
     doc.gitUntracked = result.untracked
@@ -478,7 +479,7 @@ async function loadTabContent(doc: DocState) {
   const decoder = new TextDecoder('utf-8', { fatal: false })
 
   try {
-    await streamFileCat(session, props.realm, doc.entry.path, (chunk) => {
+    await streamFileCat(session, doc.entry.path, (chunk) => {
       doc.loadedBytes += chunk.length
       doc.content += decoder.decode(chunk, { stream: true })
     }, controller.signal)
@@ -780,13 +781,7 @@ async function performSave(doc: DocState) {
 
   try {
     const patch = buildEditPatch(doc.originalContent, doc.content)
-    const keys = await sessionEncryptionStore.getOrExchange(session, props.realm)
-    const payloadBytes = new TextEncoder().encode(JSON.stringify({ path: doc.entry.path, patch }))
-    const encrypted = encryptPayload(payloadBytes, keys.encryptKey)
-
-    const result = await session.call(procedureFileEdit, [encrypted])
-    const encryptedResult = result.args?.[0]
-    if (encryptedResult) decryptPayload(encryptedResult as Uint8Array, keys.decryptKey)
+    await encryptedRequest(session, procedureFileEdit, JSON.stringify({ path: doc.entry.path, patch }))
 
     doc.originalContent = doc.content
     notifyFileChanged(props.realm, doc.entry.path)
@@ -1482,12 +1477,11 @@ onUnmounted(() => {
     </div>
 
     <div v-else class="editor-layout">
-      <template v-if="openedFolderPath && activeSession && encryptionKeys">
+      <template v-if="openedFolderPath && activeSession && isSecure">
         <div class="editor-sidebar" :style="{ width: sidebarWidth + 'px' }">
           <EditorFileTree
             :session="activeSession"
             :realm="realm"
-            :keys="encryptionKeys"
             :root-path="openedFolderPath"
             :root-name="openedFolderName"
             @open-file="onTreeOpenFile"
@@ -1744,9 +1738,8 @@ onUnmounted(() => {
     </div>
 
     <GitFolderPicker
-      v-if="picker && activeSession && encryptionKeys"
+      v-if="picker && activeSession && isSecure"
       :session="activeSession"
-      :keys="encryptionKeys"
       :mode="picker.mode"
       :initial-path="picker.initialPath"
       :initial-file-name="picker.targetTab ? tabLabel(picker.targetTab) : undefined"

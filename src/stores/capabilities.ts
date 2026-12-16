@@ -33,7 +33,7 @@ export const useCapabilitiesStore = defineStore('capabilities', () => {
     if (!session) return
     try {
       byRealm.value[realm] =
-        (await encryptedCall<Capability[]>(session, realm, PROCEDURE_LIST)) ?? []
+        (await encryptedCall<Capability[]>(session, PROCEDURE_LIST)) ?? []
     } catch {
       // Older deskconnd without capabilities: every app stays available.
       // One that has listed them before just failed this time: keep that list.
@@ -47,7 +47,7 @@ export const useCapabilitiesStore = defineStore('capabilities', () => {
     if (!session) throw new Error('Desktop is offline.')
     try {
       byRealm.value[realm] =
-        (await encryptedCall<Capability[]>(session, realm, PROCEDURE_SET, { id, enabled })) ?? []
+        (await encryptedCall<Capability[]>(session, PROCEDURE_SET, { id, enabled })) ?? []
     } catch (err) {
       throw new Error(formatDesktopError(err))
     }

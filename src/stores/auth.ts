@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
-import { ApplicationError, CryptoSignAuthenticator } from '@/services/xconn'
+import { ApplicationError, CryptoSignAuthenticator, type ClientAuthenticator } from '@/services/xconn'
 import {
   wampService,
   normalizeStandaloneURL,
@@ -331,18 +331,14 @@ export const useAuthStore = defineStore('auth', () => {
     return await authService.shellDesktop(creds.authId, creds.privateKey, realm)
   }
 
-  async function desktopAuthenticator() {
+  // For a direct session to a machine: credentials as they are now, as the key may have been
+  // renewed since the routed session was opened.
+  async function desktopAuthenticator(): Promise<ClientAuthenticator> {
     if (standalone.value) return standaloneAuthenticator(standalone.value)
 
     const creds = await getPrincipalCreds()
-    if (!creds) return null
+    if (!creds) throw new Error('Signed out of DeskConn.')
     return new CryptoSignAuthenticator(creds.authId, creds.privateKey, {})
-  }
-
-  async function shellWebRTC(realm: string, routed: WampSession) {
-    const authenticator = await desktopAuthenticator()
-    if (!authenticator) return false
-    return await authService.shellWebRTCDesktop(authenticator, realm, routed)
   }
 
   // Drops a principal key that's no longer good (expired/deleted/rejected)
@@ -598,6 +594,6 @@ export const useAuthStore = defineStore('auth', () => {
     logout,
     updateProfile,
     shellWamp,
-    shellWebRTC,
+    desktopAuthenticator,
   }
 })

@@ -6,8 +6,8 @@ vi.mock('@/services/xconn', () => ({ ApplicationError }))
 // The machine's encrypted share.add: what it was sent, and its answer.
 const machine = vi.hoisted(() => ({ added: [] as Record<string, unknown>[], removed: [] as unknown[][] }))
 vi.mock('@/utils/encryptedCall', () => ({
-  encryptedCall: async (_session: unknown, realm: string, procedure: string, arg: Record<string, unknown>) => {
-    expect([realm, procedure]).toEqual(['realm-1', 'com.deskconn.admin.share.add'])
+  encryptedCall: async (_session: unknown, procedure: string, arg: Record<string, unknown>) => {
+    expect(procedure).toBe('com.deskconn.admin.share.add')
     machine.added.push(arg)
     return { content_type: 'folder', name: 'photos', size: 42 }
   },
@@ -57,7 +57,7 @@ describe('createShare', () => {
 
   it('makes a public link: the machine gets the content key, the share service only the hash', async () => {
     const service = cloud(() => [{ share_url: 'https://share.example/' }])
-    const link = await createShare(service.session as never, machineSession as never, 'realm-1', 'machine-1', '/home/u/photos', options)
+    const link = await createShare(service.session as never, machineSession as never, 'machine-1', '/home/u/photos', options)
 
     // On the share site the share service names; the token is the share's ID and the secret
     // both sides' keys come from.
@@ -85,7 +85,7 @@ describe('createShare', () => {
 
   it('makes a link for named users, with their rules', async () => {
     const service = cloud(() => [{ share_url: 'https://share.example/' }])
-    const link = await createShare(service.session as never, machineSession as never, 'realm-1', 'machine-1', '/home/u/photos', {
+    const link = await createShare(service.session as never, machineSession as never, 'machine-1', '/home/u/photos', {
       recipients: ['a@example.com'],
       expiresInDays: 1,
       maxDownloads: 3,
@@ -102,7 +102,7 @@ describe('createShare', () => {
       throw new ApplicationError('io.xconn.error.share_limit', { args: ['At most 1000 active shares per user'] })
     })
     await expect(
-      createShare(service.session as never, machineSession as never, 'realm-1', 'machine-1', '/x', options),
+      createShare(service.session as never, machineSession as never, 'machine-1', '/x', options),
     ).rejects.toThrow('At most 1000 active shares per user')
     expect(machine.removed).toEqual([['com.deskconn.admin.share.remove', machine.added[0]!.id]])
   })
@@ -110,7 +110,7 @@ describe('createShare', () => {
   it('never gives the machine the share when signed out of the cloud', async () => {
     const service = cloud(() => [], false)
     await expect(
-      createShare(service.session as never, machineSession as never, 'realm-1', 'machine-1', '/x', options),
+      createShare(service.session as never, machineSession as never, 'machine-1', '/x', options),
     ).rejects.toThrow('Signed out')
     expect(machine.added).toEqual([])
     expect(service.calls).toEqual([])
@@ -121,7 +121,7 @@ describe('createShare', () => {
       throw new ApplicationError('wamp.error.no_such_procedure')
     })
     await expect(
-      createShare(service.session as never, machineSession as never, 'realm-1', 'machine-1', '/x', options),
+      createShare(service.session as never, machineSession as never, 'machine-1', '/x', options),
     ).rejects.toThrow('Sharing isn’t available right now')
     expect(machine.removed).toHaveLength(1)
   })
@@ -132,7 +132,7 @@ describe('createShare', () => {
         throw err
       })
       await expect(
-        createShare(service.session as never, machineSession as never, 'realm-1', 'machine-1', '/x', options),
+        createShare(service.session as never, machineSession as never, 'machine-1', '/x', options),
       ).rejects.toBe(err)
     }
     expect(machine.removed).toEqual([])

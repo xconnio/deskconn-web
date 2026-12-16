@@ -4,8 +4,6 @@ import type { Session as WampSession } from '@/services/xconn'
 import ConfirmDialog from './ConfirmDialog.vue'
 import GitFolderPicker from './GitFolderPicker.vue'
 import { useSessionCacheStore } from '../stores/sessionCache'
-import { useSessionEncryptionStore } from '../stores/sessionEncryption'
-import type { EncryptionKeys } from '../utils/encryption'
 import { formatDesktopError, isDesktopOfflineError } from '../utils/desktopError'
 import { encryptedCall } from '../utils/encryptedCall'
 
@@ -33,7 +31,6 @@ const emit = defineEmits<{
 }>()
 
 const sessionCacheStore = useSessionCacheStore()
-const sessionEncryptionStore = useSessionEncryptionStore()
 
 // deskconnd's <agent>.project.list, <agent>.session.list and <agent>.session.delete, shared with `desk agent`.
 interface Project {
@@ -70,7 +67,7 @@ async function call<T>(procedure: string, arg?: unknown): Promise<T> {
   const session = await sessionCacheStore.acquire(props.realm)
   if (!session) throw new Error('Desktop is offline.')
   try {
-    return await encryptedCall<T>(session, props.realm, procedure, arg)
+    return await encryptedCall<T>(session, procedure, arg)
   } catch (e) {
     if (isDesktopOfflineError(e)) sessionCacheStore.reportUnreachable(props.realm)
     throw e
@@ -160,14 +157,14 @@ async function deleteSession() {
 }
 
 // A folder picker for starting a session in a directory that has none yet.
-const picker = shallowRef<{ session: WampSession; keys: EncryptionKeys } | null>(null)
+const picker = shallowRef<WampSession | null>(null)
 
 async function openPicker() {
   error.value = null
   try {
     const session = await sessionCacheStore.acquire(props.realm)
     if (!session) throw new Error('Desktop is offline.')
-    picker.value = { session, keys: await sessionEncryptionStore.getOrExchange(session, props.realm) }
+    picker.value = session
   } catch (e) {
     error.value = formatDesktopError(e)
   }
@@ -305,8 +302,7 @@ watch([() => current.value?.id, () => selected.value?.path], ([initialAgent, ini
   <!-- Outside .cp-container so the backdrop covers the whole window, not just the container. -->
   <GitFolderPicker
     v-if="picker"
-    :session="picker.session"
-    :keys="picker.keys"
+    :session="picker"
     mode="open-folder"
     @confirm="onPickFolder"
     @cancel="picker = null"

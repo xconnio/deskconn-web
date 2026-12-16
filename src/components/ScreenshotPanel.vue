@@ -108,7 +108,6 @@ async function capture() {
     if (keyExchange) {
       const shot = await encryptedCall<{ mime: string; data: string }>(
         session,
-        props.realm,
         procedureScreenshot,
         undefined,
         keyExchange,

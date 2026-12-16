@@ -2,7 +2,6 @@
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import type { Session } from '@/services/xconn'
 import type { FileEntry } from '@/types'
-import type { EncryptionKeys } from '@/utils/encryption'
 import { createFileBrowser } from '@/utils/fileBrowse'
 import { formatDesktopError } from '@/utils/desktopError'
 import { useSettingsStore } from '@/stores/settings'
@@ -11,7 +10,6 @@ import { detectPathSeparator, isPathWithinHome, joinPath, normalizeComparablePat
 
 const props = defineProps<{
   session: Session
-  keys: EncryptionKeys
   mode: 'open-file' | 'open-folder' | 'save-as'
   initialPath?: string
   initialFileName?: string
@@ -22,7 +20,7 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
-const fileBrowser = shallowRef(createFileBrowser(props.session, () => props.keys))
+const fileBrowser = shallowRef(createFileBrowser(props.session))
 const currentPath = ref('')
 const homePath = ref('')
 const parentPath = ref<string | undefined>(undefined)

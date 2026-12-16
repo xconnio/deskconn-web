@@ -32,9 +32,16 @@ flowchart LR
     B <-->|"Automatic direct upgrade"| D
 ```
 
-The routed path uses WebTransport; direct connections currently use WebRTC.
-If the direct attempt fails, the app stays routed. If an established direct
-session drops, it disconnects and a new connection starts routed again.
+The routed path uses WebTransport; direct connections use WebRTC, negotiated over the
+routed session with XConn's managed signaling (`io.xconn.peer.*` in the machine's realm).
+The routed session stays open throughout:
+
+- New operations use the direct session while there is one, and the routed one otherwise:
+  before it's negotiated, after it's lost, and on machines that don't advertise it.
+- A call or stream stays on the session it started on, encrypted with that session's keys.
+  If that session is lost it fails; it is never sent again on the other.
+- Subscriptions are made on the routed session and last as long as it does.
+- The desktop disconnects only when neither session reaches the machine.
 
 A browser with WebTransport support is required. For local certificates and
 self-hosting configuration, see [deployment](docs/deployment.md).
