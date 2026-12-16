@@ -1,0 +1,19 @@
+/* A site's page (files/, shell/): the bar, and under it the machine list or a tab. */
+.site-app {
+  display: flex;
+  flex-direction: column;
+  /* Not min-height: what's under the bar scrolls inside, so the bar and its tabs stay put. */
+  height: 100dvh;
+}
+
+.site-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  /* Keeps what a tab lays over itself below the bar's menu. */
+  isolation: isolate;
+  /* A view slides up as it shows, which would flash a scrollbar. */
+  overflow: hidden;
+}

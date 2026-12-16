@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { FILES_URL, SHARE_URL } from '../config'
+import { FILES_URL, SHARE_URL, SHELL_URL } from '../config'
 import { rememberReturnPath } from '../router/returnPath'
 import { authService } from '../services/authService'
 import { useAuthStore } from '../stores/auth'
 import { errorMessage } from '../utils/errorMessage'
 
-// Signs a site of ours in: the share site (share.deskconn.com) or the files site
-// (files.deskconn.com), as OAuth's authorization code with PKCE. It sent sha256 of a secret only it
+// Signs a site of ours in: the share site (share.deskconn.com), the files site
+// (files.deskconn.com) or the shell site (shell.deskconn.com), as OAuth's authorization code with PKCE. It sent sha256 of a secret only it
 // holds, and gets back a one-time code it redeems with that secret and its key. The code goes only
 // to the site's configured address, never to one from the link, in the fragment so no server logs
 // it: a link someone else made gets them nothing. Only on a click, naming the account: a page that
 // opens this link can't sign the site in unnoticed, or as the wrong user.
-const props = defineProps<{ app: 'share' | 'files' }>()
+const props = defineProps<{ app: 'share' | 'files' | 'shell' }>()
 
 const SITES = {
   share: {
@@ -25,6 +25,11 @@ const SITES = {
     name: 'Deskconn Files',
     url: FILES_URL,
     access: 'It will be able to open and change the files on this account’s machines, and nothing else.',
+  },
+  shell: {
+    name: 'Deskconn Shell',
+    url: SHELL_URL,
+    access: 'It will be able to run any command on this account’s machines, as you do in their terminals.',
   },
 }
 const site = computed(() => SITES[props.app])

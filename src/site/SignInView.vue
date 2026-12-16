@@ -6,6 +6,9 @@ import { takeReturnPath } from '@/router/returnPath'
 import { errorMessage } from '@/utils/errorMessage'
 
 import { SIGN_IN_PATH, finishSignIn, startSignIn } from './signIn'
+import type { Site } from './site'
+
+const props = defineProps<{ site: Site }>()
 
 const router = useRouter()
 
@@ -29,7 +32,7 @@ async function start() {
   busy.value = true
   error.value = ''
   try {
-    await startSignIn()
+    await startSignIn(props.site.app)
   } catch (e) {
     error.value = errorMessage(e)
     busy.value = false
@@ -42,8 +45,8 @@ async function start() {
     <div class="col-12 col-sm-10 col-md-6 col-lg-4">
       <div class="card shadow-lg border-0 fade-in-up">
         <div class="card-body p-4 p-md-5 text-center">
-          <h3 class="card-title fw-bold mb-2">Deskconn Files</h3>
-          <p class="text-muted mb-4">The files on your machines, from anywhere.</p>
+          <h3 class="card-title fw-bold mb-2">Deskconn {{ site.name }}</h3>
+          <p class="text-muted mb-4">{{ site.tagline }}</p>
           <div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
           <div class="d-grid">
             <button class="btn btn-dark btn-lg" :disabled="busy" @click="start">

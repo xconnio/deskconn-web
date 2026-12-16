@@ -6,6 +6,8 @@ import OverviewGrid from '@/components/OverviewGrid.vue'
 import { useMachinesStore } from '@/stores/machines'
 import { useSettingsStore } from '@/stores/settings'
 
+defineProps<{ icon: string }>()
+
 const router = useRouter()
 const machinesStore = useMachinesStore()
 const settingsStore = useSettingsStore()
@@ -28,7 +30,7 @@ function open(machine: { realm: string }) {
   <OverviewGrid v-else title="Machines" :entries="machines" empty-message="No machines found" @select="open">
     <template #preview="{ entry }">
       <div class="machine-card-image" :style="{ backgroundImage: settingsStore.getWallpaperGradientCss(entry.realm) }">
-        <i class="bi bi-folder2-open"></i>
+        <i class="bi" :class="icon"></i>
       </div>
     </template>
     <template #label="{ entry }">
