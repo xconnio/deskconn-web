@@ -144,8 +144,9 @@ async function fetchProcesses() {
   try {
     const session = await sessionCacheStore.acquire(props.realm)
     if (!session) return
-    processList.value = await encryptedCall<ProcessInfo[]>(
-      session, 'com.deskconn.process.list')
+    const page = await encryptedCall<{ processes: ProcessInfo[] }>(
+      session, 'com.deskconn.process.list', {})
+    processList.value = page.processes
   } catch (e) {
     if (isDesktopOfflineError(e)) sessionCacheStore.reportUnreachable(props.realm)
     actionError.value = formatDesktopError(e)
