@@ -695,8 +695,8 @@ function startResize(e: PointerEvent, dir: string) {
 }
 
 .floating-window.is-dark-titlebar {
-  background-color: #242424;
-  border-color: #242424;
+  background-color: var(--fwin-dark-bar, #242424);
+  border-color: var(--fwin-dark-bar, #242424);
 }
 
 /* Moving to/from the dock travels further than a maximize, so it gets more time. */
@@ -752,26 +752,28 @@ function startResize(e: PointerEvent, dir: string) {
   background: #eef1f4;
 }
 
+/* --fwin-dark-bar, --fwin-dark-btn: an app's own colors for the bar and its buttons, which are
+   then flat, for the bar to be one with the app (the terminal). */
 .fwin-titlebar--dark {
-  background: linear-gradient(#3c3c3c, #333333);
-  border-bottom: 1px solid #1a1a1a;
+  background: var(--fwin-dark-bar, linear-gradient(#3c3c3c, #333333));
+  border-bottom: 1px solid var(--fwin-dark-bar, #1a1a1a);
 }
 
 .floating-window:not(.is-focused) .fwin-titlebar--dark {
-  background: #242424;
+  background: var(--fwin-dark-bar, #242424);
 }
 
 /* Ubuntu-style window controls: grey circle, white icon, subtle bevel. */
 .fwin-titlebar--dark .fwin-btn {
-  background: linear-gradient(#565656, #454545);
-  border-color: #3a3a3a;
+  background: var(--fwin-dark-btn, linear-gradient(#565656, #454545));
+  border-color: var(--fwin-dark-btn, #3a3a3a);
   color: #fff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 1px rgba(0, 0, 0, 0.3);
 }
 
 .fwin-titlebar--dark .fwin-btn:hover {
-  background: linear-gradient(#686868, #565656);
-  border-color: #444;
+  background: var(--fwin-dark-btn-hover, linear-gradient(#686868, #565656));
+  border-color: var(--fwin-dark-btn-hover, #444);
   color: #fff;
 }
 
@@ -905,7 +907,7 @@ function startResize(e: PointerEvent, dir: string) {
 }
 
 .is-mobile .fwin-titlebar--dark {
-  border-bottom-color: #1a1a1a;
+  border-bottom-color: var(--fwin-dark-bar, #1a1a1a);
 }
 
 .is-mobile .fwin-icon {

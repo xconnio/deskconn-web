@@ -14,12 +14,16 @@ defineProps<{
   activeId: number | null
   /** White, over a page that is; navy otherwise, as the machine list. */
   light?: boolean
+  /** The terminal's tabs: see TabStrip. */
+  terminal?: boolean
 }>()
 const emit = defineEmits<{
   switch: [id: number]
   close: [id: number]
   /** A new tab: on realm, or the active tab's machine. */
   add: [realm?: string]
+  move: [from: number, to: number]
+  'tab-menu': [id: number, event: MouseEvent]
 }>()
 
 const router = useRouter()
@@ -46,10 +50,13 @@ async function signOut() {
         class="site-tabs"
         :tabs="tabs"
         :active-id="activeId"
+        :terminal="terminal"
         new-tab-title="New tab on this machine"
         @switch="emit('switch', $event)"
         @close="(id) => emit('close', id)"
         @add="emit('add')"
+        @move="(from, to) => emit('move', from, to)"
+        @tab-menu="(id, e) => emit('tab-menu', id, e)"
       />
       <div class="dropdown">
         <button
@@ -119,7 +126,7 @@ async function signOut() {
   flex: 0 1 auto;
 }
 
-.site-tabs :deep(.tab-item.tab-active) {
+.site-tabs:not(.tab-bar--terminal) :deep(.tab-item.tab-active) {
   background: rgba(255, 255, 255, 0.12);
 }
 

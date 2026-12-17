@@ -5,7 +5,7 @@
  * (both optional per-tab flags here), everything else (equal-width sizing,
  * scroll chevrons, hover/active look, close button) is identical chrome.
  */
-import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { computed, ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useTabScroll } from '@/composables/useTabScroll'
 
 interface TabStripTab {
@@ -23,6 +23,8 @@ const props = defineProps<{
   newTabTitle: string
   /** Lets tabs be dragged out (TextEditor drops them into a split pane). */
   draggableTabs?: boolean
+  /** The terminal's look, deskconn-terminal's: in its theme (terminalCssVars), with tabs to drag into order. */
+  terminal?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -30,7 +32,30 @@ const emit = defineEmits<{
   close: [id: number, event?: MouseEvent]
   add: []
   'drag-start': [id: number]
+  /** Of the terminal's tabs, by index. */
+  move: [from: number, to: number]
+  'tab-menu': [id: number, event: MouseEvent]
 }>()
+
+const draggable = computed(() => props.draggableTabs || props.terminal)
+// The terminal tab being dragged, and the one it's over, by index.
+const dragFrom = ref<number | null>(null)
+const dragOver = ref<number | null>(null)
+function onTabDragOver(index: number, e: DragEvent) {
+  if (dragFrom.value === null) return
+  e.preventDefault()
+  dragOver.value = index
+}
+function onTabDrop(index: number, e: DragEvent) {
+  if (dragFrom.value === null) return
+  e.preventDefault()
+  emit('move', dragFrom.value, index)
+  endTabDrag()
+}
+function endTabDrag() {
+  dragFrom.value = null
+  dragOver.value = null
+}
 
 const { tabsListRef, tabsScrollLeft, tabsScrollMax, updateTabsScroll, scrollTabsBy, scrollTabsToEnd } = useTabScroll()
 
@@ -100,23 +125,24 @@ function onTabsWheel(event: WheelEvent) {
 // through and switch on click instead (a drag never fires one), which also
 // keeps the drag from first swapping out the tab the user is dragging beside.
 function onTabMouseDown(id: number, e: MouseEvent) {
-  if (!props.draggableTabs) e.preventDefault()
+  if (!draggable.value || e.button === 1) e.preventDefault()
   if ((e.target as HTMLElement | null)?.closest('.tab-close')) return
   if (e.button === 1) {
     emit('close', id, e)
     return
   }
-  if (!props.draggableTabs) emit('switch', id)
+  if (!draggable.value) emit('switch', id)
 }
 
-function onTabDragStart(tab: TabStripTab, e: DragEvent) {
+function onTabDragStart(tab: TabStripTab, index: number, e: DragEvent) {
+  if (props.terminal) dragFrom.value = index
   e.dataTransfer?.setData('text/plain', tab.label)
   emit('drag-start', tab.id)
 }
 </script>
 
 <template>
-  <div class="tab-bar">
+  <div class="tab-bar" :class="{ 'tab-bar--terminal': terminal }">
     <button
       v-if="tabsScrollMax > 0"
       class="tab-scroll-btn"
@@ -131,16 +157,25 @@ function onTabDragStart(tab: TabStripTab, e: DragEvent) {
       @scroll="updateTabsScroll"
     >
       <button
-        v-for="tab in tabs"
+        v-for="(tab, index) in tabs"
         :key="tab.id"
         :ref="(el) => setTabButtonEl(tab.id, el as Element | null)"
         class="tab-item"
-        :class="{ 'tab-active': tab.id === activeId, 'tab-preview': tab.preview }"
-        :draggable="draggableTabs"
+        :class="{ 'tab-active': tab.id === activeId, 'tab-preview': tab.preview,
+          'tab-drop-before': index === dragOver && dragFrom! > index,
+          'tab-drop-after': index === dragOver && dragFrom! < index,
+        }"
+        :draggable="draggable"
+        :title="terminal ? tab.label : undefined"
         @mousedown="onTabMouseDown(tab.id, $event)"
         @mouseup.prevent
-        @click="draggableTabs && emit('switch', tab.id)"
-        @dragstart="onTabDragStart(tab, $event)"
+        @click="draggable && emit('switch', tab.id)"
+        @dragstart="onTabDragStart(tab, index, $event)"
+        @dragover="onTabDragOver(index, $event)"
+        @dragleave="dragOver = null"
+        @drop="onTabDrop(index, $event)"
+        @dragend="endTabDrag"
+        @contextmenu.prevent="terminal && emit('tab-menu', tab.id, $event)"
       >
         <span v-if="tab.dirty" class="tab-dot"></span>
         <span class="tab-label">{{ tab.label }}</span>
@@ -151,7 +186,7 @@ function onTabDragStart(tab: TabStripTab, e: DragEvent) {
           @click.stop="emit('close', tab.id, $event)"
         >&times;</span>
       </button>
-      <button class="tab-add" :title="newTabTitle" @click="emit('add')">+</button>
+      <button v-if="!terminal" class="tab-add" :title="newTabTitle" @click="emit('add')">+</button>
     </div>
     <button
       v-if="tabsScrollMax > 0"
@@ -159,6 +194,8 @@ function onTabDragStart(tab: TabStripTab, e: DragEvent) {
       :disabled="tabsScrollLeft >= tabsScrollMax"
       @click="scrollTabsBy(160)"
     ><i class="bi bi-chevron-right"></i></button>
+    <!-- Beside the list rather than in it, so that it never scrolls away or covers a tab. -->
+    <button v-if="terminal" class="tab-add" :title="newTabTitle" @click="emit('add')">+</button>
   </div>
 </template>
 
@@ -297,4 +334,69 @@ function onTabDragStart(tab: TabStripTab, e: DragEvent) {
   margin: 2px 2px 2px 1px;
 }
 .tab-add:hover { background: rgba(255, 255, 255, 0.1); color: #e2e8f0; }
+
+/* The terminal's: pills on the terminal's own background. They shrink by CSS alone, which leaves
+   the + its room. */
+.tab-bar--terminal {
+  --tab-height: 26px;
+  align-items: center;
+  gap: 2px;
+}
+.tab-bar--terminal .tabs-list {
+  align-items: center;
+  gap: 2px;
+  /* No wider than its tabs, for the + to follow the last. */
+  flex: 0 1 auto;
+}
+
+.tab-bar--terminal .tab-item {
+  flex: 0 1 180px;
+  width: 180px;
+  min-width: 72px;
+  max-width: none;
+  height: var(--tab-height);
+  gap: 4px;
+  padding: 0 4px 0 10px;
+  border-right: none;
+  border-radius: 7px;
+  color: var(--term-muted);
+  font-size: 12.5px;
+}
+.tab-bar--terminal .tab-item:hover { background: var(--term-hover); color: var(--term-fg); }
+.tab-bar--terminal .tab-item.tab-active {
+  background: var(--term-active);
+  color: var(--term-fg);
+  box-shadow: none;
+}
+.tab-bar--terminal .tab-item.tab-drop-before { box-shadow: inset 2px 0 0 var(--term-fg); }
+.tab-bar--terminal .tab-item.tab-drop-after { box-shadow: inset -2px 0 0 var(--term-fg); }
+
+.tab-bar--terminal .tab-close {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 1rem;
+  opacity: 0;
+}
+.tab-bar--terminal .tab-active .tab-close,
+.tab-bar--terminal .tab-item:hover .tab-close { opacity: 0.7; }
+.tab-bar--terminal .tab-close:hover { background: var(--term-active); }
+
+.tab-bar--terminal .tab-add,
+.tab-bar--terminal .tab-scroll-btn {
+  flex: 0 0 var(--tab-height);
+  width: var(--tab-height);
+  height: var(--tab-height);
+  margin: 0;
+  border: none;
+  border-radius: 7px;
+  color: var(--term-muted);
+}
+.tab-bar--terminal .tab-add:hover,
+.tab-bar--terminal .tab-scroll-btn:hover:not(:disabled) { background: var(--term-hover); color: var(--term-fg); }
+
+/* Fingers need more to hit. */
+@media (pointer: coarse) {
+  .tab-bar--terminal { --tab-height: 34px; }
+}
 </style>

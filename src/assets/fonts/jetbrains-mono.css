@@ -1,0 +1,22 @@
+/* The terminal's font, deskconn-terminal's, whole rather than subset: shells draw boxes and
+   symbols with it. Under the SIL Open Font License (OFL.txt). */
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('./JetBrainsMono-Regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-weight: bold;
+  src: url('./JetBrainsMono-Bold.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: italic;
+  src: url('./JetBrainsMono-Italic.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-weight: bold;
+  font-style: italic;
+  src: url('./JetBrainsMono-BoldItalic.woff2') format('woff2');
+}
