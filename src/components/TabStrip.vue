@@ -338,7 +338,7 @@ function onTabDragStart(tab: TabStripTab, index: number, e: DragEvent) {
 /* The terminal's: pills on the terminal's own background. They shrink by CSS alone, which leaves
    the + its room. */
 .tab-bar--terminal {
-  --tab-height: 26px;
+  --tab-height: 32px;
   align-items: center;
   gap: 2px;
 }
@@ -360,7 +360,7 @@ function onTabDragStart(tab: TabStripTab, index: number, e: DragEvent) {
   border-right: none;
   border-radius: 7px;
   color: var(--term-muted);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .tab-bar--terminal .tab-item:hover { background: var(--term-hover); color: var(--term-fg); }
 .tab-bar--terminal .tab-item.tab-active {
