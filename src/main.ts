@@ -1,4 +1,4 @@
-import { createApp } from 'vue'
+import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
 import 'bootstrap/dist/css/bootstrap.min.css'
 import 'bootstrap/dist/js/bootstrap.bundle.min.js'
@@ -7,12 +7,24 @@ import './assets/theme.css'
 
 import App from './App.vue'
 import router from './router'
+import { useAuthStore } from './stores/auth'
 import { installLongPressContextMenu } from './utils/longPressContextMenu'
 
 const app = createApp(App)
 
 app.use(createPinia())
 app.use(router)
+
+// Lets deskconn.com, which can't read this site's storage, label its button "Open Deskconn"
+// rather than "Log in". Browsers ignore it on hosts outside deskconn.com.
+const auth = useAuthStore()
+watch(
+  () => auth.isAuthenticated,
+  (signedIn) => {
+    document.cookie = `deskconn_signed_in=1; Domain=deskconn.com; Path=/; Max-Age=${signedIn ? 31536000 : 0}; Secure; SameSite=Lax`
+  },
+  { immediate: true },
+)
 
 installLongPressContextMenu()
 
