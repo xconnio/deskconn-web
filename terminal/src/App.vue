@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import TerminalMenu, { type TerminalMenuItem } from '@/components/TerminalMenu.vue'
 import { useAccountSession } from '@/composables/useAccountSession'
 import type { CloseableWindowInstance } from '@/composables/useWindowManager'
 import { listTerminals } from '@/services/terminalStream'
@@ -12,6 +13,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useMachinesStore } from '@/stores/machines'
 import { useSessionCacheStore } from '@/stores/sessionCache'
 import { BACKEND_UPDATE_MESSAGE, formatDesktopError } from '@/utils/desktopError'
+import { groupedByRealm, KEY_LABELS, moved, tabAction, type TerminalAction } from '@/utils/terminalKeys'
+import { terminalCssVars } from '@/utils/terminalSettings'
 
 import { loadTabs, saveTabs } from './savedTabs'
 
@@ -46,17 +49,49 @@ const stripTabs = computed(() =>
   }),
 )
 
-// On realm; or, on the active tab's machine, in its directory.
-function addTab(realm?: string) {
-  const from = activeTab.value
-  if (realm) showTab(openTab(realm))
-  else if (from) showTab(openTab(from.realm, { prevSession: from.session || undefined }))
+// After the active tab; on realm, or its machine. In the active tab's directory, if on its machine.
+function addTab(realm = activeTab.value?.realm, from = activeTab.value) {
+  if (!realm) return
+  const prevSession = (from?.realm === realm && from.session) || undefined
+  const tab = openTab(realm, { prevSession })
+  if (from) tabs.value = moved(tabs.value, tabs.value.length - 1, tabs.value.indexOf(from) + 1) ?? tabs.value
+  showTab(tab)
 }
 
-const panels = new Map<number, CloseableWindowInstance>()
+function moveTab(from: number, to: number) {
+  const next = moved(tabs.value, from, to)
+  if (!next) return
+  tabs.value = next
+  switchTab(next[to]!.id)
+}
+
+function groupTabs() {
+  tabs.value = groupedByRealm(tabs.value)
+}
+
+const tabMenu = ref<{ x: number; y: number; id: number } | null>(null)
+const tabMenuItems = computed<TerminalMenuItem[]>(() => {
+  const tab = tabs.value.find((t) => t.id === tabMenu.value?.id)
+  return [
+    { label: 'New Tab Here', run: () => addTab(tab?.realm, tab) },
+    { label: 'Group Tabs by Machine', keys: KEY_LABELS.group, run: groupTabs },
+    { label: 'Close Tab', run: () => void requestClose(tab!.id) },
+  ]
+})
+
+type Panel = CloseableWindowInstance & { runAction(action: TerminalAction): void; focus(): void }
+const panels = new Map<number, Panel>()
 function setPanel(id: number, panel: unknown) {
-  if (panel) panels.set(id, panel as CloseableWindowInstance)
+  if (panel) panels.set(id, panel as Panel)
   else panels.delete(id)
+}
+
+// Clicking a tab takes the keys from its terminal, even when it's the one on show.
+function switchTab(id: number) {
+  const tab = tabs.value.find((t) => t.id === id)
+  if (!tab) return
+  showTab(tab)
+  void nextTick(() => panels.get(id)?.focus())
 }
 
 // Closing a tab ends its shell; asks first if a command is running in it.
@@ -105,14 +140,22 @@ async function reopenDetached() {
   }
 }
 
-// Alt+1 to Alt+9, as in the web app's terminal.
 function onKeydown(e: KeyboardEvent) {
-  if (!openRealm.value || !e.altKey || e.ctrlKey || e.metaKey || !/^[1-9]$/.test(e.key)) return
-  const tab = tabs.value[Number(e.key) - 1]
-  if (!tab) return
+  const action = openRealm.value ? tabAction(e) : null
+  if (!action) return
+  if (typeof action === 'object' && 'show' in action) {
+    const tab = tabs.value[action.show]
+    if (!tab) return
+    showTab(tab)
+  } else {
+    // Elsewhere than in a terminal, as in Find, these keys select words.
+    if (!(e.target as Element).closest?.('.xterm')) return
+    const from = tabs.value.findIndex((t) => t.id === activeId.value)
+    if (action === 'group') groupTabs()
+    else moveTab(from, from + action.move)
+  }
   e.preventDefault()
   e.stopPropagation()
-  showTab(tab)
 }
 onMounted(() => window.addEventListener('keydown', onKeydown, true))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
@@ -124,21 +167,27 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
       v-if="authStore.isAuthenticated"
       name="Terminal"
       :class="{ 'site-bar--shell': openRealm }"
+      :style="openRealm ? terminalCssVars : undefined"
+      terminal
       :tabs="stripTabs"
       :active-id="openRealm ? activeId : null"
-      @switch="(id) => showTab(tabs.find((t) => t.id === id)!)"
+      @switch="switchTab"
       @close="requestClose"
       @add="addTab"
+      @move="moveTab"
+      @tab-menu="(id, e) => (tabMenu = { id, x: e.clientX, y: e.clientY })"
     >
       <template #menu>
         <li><hr class="dropdown-divider" /></li>
         <li><button class="dropdown-item" @click="reopenDetached">Reopen detached shells</button></li>
+        <li><button class="dropdown-item" @click="panels.get(activeId!)?.runAction('settings')">Settings…</button></li>
       </template>
     </SiteBar>
+    <TerminalMenu v-if="tabMenu" :x="tabMenu.x" :y="tabMenu.y" :items="tabMenuItems" @close="tabMenu = null" />
     <main class="site-main">
       <RouterView :key="route.path" />
       <!-- Hidden, not left out of the layout: a shell out of sight keeps its size. -->
-      <div v-for="tab in tabs" :key="tab.id" class="shell-tab" :class="{ 'shell-tab--hidden': !isShown(tab) }">
+      <div v-for="tab in tabs" :key="tab.id" class="shell-tab" :class="{ 'shell-tab--hidden': !isShown(tab) }" :style="terminalCssVars">
         <TerminalPanel
           :ref="(panel) => setPanel(tab.id, panel)"
           single
@@ -170,9 +219,59 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 <style>
 @import '@/site/site.css';
 
-/* Black over a shell; the machine list's navy otherwise. .site-app outranks the bar's own. */
+/* Over a shell, slim and on the terminal's own background, with nothing between the two; the
+   machine list's navy otherwise. .site-app outranks the bar's own. */
 .site-app .site-bar--shell {
-  background: #000000;
+  gap: 0.75rem;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-bottom: none;
+  background: var(--term-bg);
+  font-size: 13px;
+}
+
+.site-app .site-bar--shell .site-brand {
+  font-weight: 600;
+}
+
+.site-app .site-bar--shell .site-user,
+.site-app .site-bar--shell .site-signout,
+.site-app .site-bar--shell .site-menu-btn {
+  color: var(--term-muted);
+  font-size: 12.5px;
+}
+
+.site-app .site-bar--shell .site-signout {
+  border-color: transparent;
+}
+
+.site-app .site-bar--shell :is(.site-signout, .site-menu-btn):hover {
+  background: var(--term-hover);
+  color: var(--term-fg);
+}
+
+.site-app .site-bar--shell .site-tabs-row .dropdown-menu {
+  padding: 4px;
+  border-color: var(--term-border);
+  border-radius: 8px;
+  background: var(--term-popup);
+}
+
+.site-app .site-bar--shell .site-tabs-row .dropdown-menu .dropdown-item {
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: var(--term-fg);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.site-app .site-bar--shell .site-tabs-row .dropdown-menu .dropdown-item:is(:hover, :focus, :active) {
+  background: var(--term-hover);
+  color: var(--term-fg);
+}
+
+.site-app .site-bar--shell .site-tabs-row .dropdown-menu .dropdown-divider {
+  border-color: var(--term-border);
 }
 
 /* The sign-in page's, as the files site's. */
@@ -186,7 +285,7 @@ body {
   position: absolute;
   inset: 0;
   /* The terminal's, while it loads. */
-  background: #1e1e1e;
+  background: var(--term-bg);
 }
 
 .shell-tab--hidden {

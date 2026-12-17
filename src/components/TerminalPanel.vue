@@ -3,20 +3,27 @@ import { ref, shallowRef, onMounted, onUnmounted, computed, inject, nextTick, wa
 import { isMac, type Command } from '@/stores/commandPalette'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
+import '@/assets/fonts/jetbrains-mono.css'
 import { type Session } from '@/services/xconn'
 import { useSessionCacheStore } from '@/stores/sessionCache'
 import { floatingWindowToolbarKey } from '@/composables/floatingWindowToolbar'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import type { CloseConfirm } from '@/composables/useWindowManager'
 import TabStrip from '@/components/TabStrip.vue'
+import TerminalFind from '@/components/TerminalFind.vue'
+import TerminalMenu, { type TerminalMenuItem } from '@/components/TerminalMenu.vue'
+import TerminalSettings from '@/components/TerminalSettings.vue'
 import { openShell, type ShellExec, type ShellHandle } from '@/services/shellStream'
 import {
   openTerminal, terminateTerminal, listTerminals, savedToken, saveToken, PREPARE_SNAPSHOT, isUnsupported,
   TerminalRefusedError, type TerminalAttachment, type TerminalEnd, type TerminalRequest,
 } from '@/services/terminalStream'
 import { useAuthStore } from '@/stores/auth'
+import { KEY_LABELS, moved, tabAction, terminalAction, type TerminalAction } from '@/utils/terminalKeys'
+import { clampFontSize, DEFAULT_FONT_SIZE, terminalCssVars, terminalSettings, terminalTheme, xtermTheme } from '@/utils/terminalSettings'
 import { BACKEND_UPDATE_MESSAGE, isDataChannelClosedError, formatDesktopError } from '@/utils/desktopError'
 
 // exec runs in the first tab only; later tabs are plain shells.
@@ -81,6 +88,7 @@ interface TabState {
   pending: PendingAction | null
   term: Terminal | null
   fitAddon: FitAddon | null
+  search: SearchAddon | null
   session: Session | null
   conn: ShellHandle | TerminalAttachment | null
   persistent: boolean
@@ -125,8 +133,8 @@ const pressedKeys = ref<string[]>([])
 const terminalInsetBottom = computed(() => (isMobile.value ? keybarHeight.value : 0))
 const terminalPanelStyle = computed(() =>
   isMobile.value && panelViewportHeight.value !== null
-    ? { height: `${panelViewportHeight.value}px` }
-    : undefined,
+    ? { ...terminalCssVars.value, height: `${panelViewportHeight.value}px` }
+    : terminalCssVars.value,
 )
 
 function createTabState(prevShellId = '', shellId = ''): TabState {
@@ -144,6 +152,7 @@ function createTabState(prevShellId = '', shellId = ''): TabState {
     pending: null,
     term: null,
     fitAddon: null,
+    search: null,
     session: null,
     conn: null,
     persistent: !!shellId,
@@ -470,48 +479,55 @@ async function reconnect(tab: TabState, message = 'Connection lost; reconnecting
   }
 }
 
-// xterm 6 draws its own scrollbar (no arrows, fades out), unlike the native one
-// the other apps get. Overlay a real overflow:auto strip on top of it whose
-// scroll position mirrors the terminal's, one row per clientHeight/rows px.
-function attachNativeScrollbar(term: Terminal) {
-  const bar = document.createElement('div')
-  bar.className = 'native-scrollbar'
-  const spacer = bar.appendChild(document.createElement('div'))
-  // A zero-width box doesn't count toward scroll height, and the scrollbar eats all 15px.
-  spacer.style.width = '1px'
-  term.element!.appendChild(bar)
+const FONT_FAMILY = "'JetBrains Mono', monospace"
 
-  const rowPx = () => bar.clientHeight / term.rows
-  const sync = () => {
-    spacer.style.height = `${term.buffer.active.length * rowPx()}px`
-    bar.scrollTop = term.buffer.active.viewportY * rowPx()
+// As in deskconn-terminal, a link opens with Ctrl (Cmd on macOS) held; by touch, with a tap.
+function openLink(e: MouseEvent, uri: string) {
+  if ((isMac ? e.metaKey : e.ctrlKey) || window.matchMedia('(hover: none)').matches) {
+    window.open(uri, '_blank', 'noopener')
   }
-  term.onScroll(sync)
-  term.onResize(sync)
-  term.buffer.onBufferChange(sync)
-  new ResizeObserver(sync).observe(bar)
-  bar.addEventListener('scroll', () => term.scrollToLine(Math.round(bar.scrollTop / rowPx())))
 }
 
 async function initTab(tab: TabState) {
+  // The terminal measures its cells as it opens, so the font has to be there. Without it, it's
+  // the browser's monospace.
+  await document.fonts.load(`${terminalSettings.fontSize}px 'JetBrains Mono'`).catch(() => {})
   const el = termElMap.get(tab.id)
-  if (!el) return
+  if (!el || tab.closed) return
 
   tab.term = new Terminal({
+    // For the search addon's highlights.
+    allowProposedApi: true,
     cursorBlink: true,
     cursorStyle: 'block',
     convertEol: true,
-    scrollback: 10000,
-    fontSize: 14,
-    theme: { background: '#1e1e1e' },
+    scrollback: terminalSettings.scrollback,
+    fontFamily: FONT_FAMILY,
+    fontSize: terminalSettings.fontSize,
+    theme: xtermTheme.value,
+    linkHandler: { activate: openLink },
+    // The scrollbar's width.
+    overviewRuler: { width: 6 },
   })
 
   tab.fitAddon = new FitAddon()
   tab.term.loadAddon(tab.fitAddon)
   // Makes http(s) URLs clickable; they open in a new browser tab.
-  tab.term.loadAddon(new WebLinksAddon())
+  tab.term.loadAddon(new WebLinksAddon(openLink))
+  tab.search = new SearchAddon()
+  tab.term.loadAddon(tab.search)
   tab.term.open(el)
-  attachNativeScrollbar(tab.term)
+  tab.term.attachCustomKeyEventHandler((e) => {
+    const action = terminalAction(e)
+    if (!action) return true
+    // Left to the browser, which fires its own copy and paste events; but Ctrl+Shift+C is its inspector.
+    if (action === 'paste' || (action === 'copy' && isMac)) return false
+    e.preventDefault()
+    if (e.type === 'keydown') runAction(action)
+    return false
+  })
+  const term = tab.term
+  term.onRender(() => term.element?.classList.toggle('has-history', term.buffer.active.baseY > 0))
   tab.fitAddon.fit()
   tab.term.focus()
 
@@ -535,18 +551,6 @@ async function initTab(tab: TabState) {
   if (tab.closed) return
 
   tab.term.onData((data) => handleTerminalInput(tab, data))
-  // Ctrl+Shift+C/V for Linux/ChromeOS/Windows (Cmd+C/V on macOS and the
-  // right-click menu already work natively through xterm).
-  tab.term.attachCustomKeyEventHandler((e) => {
-    if (!e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey) return true
-    if (e.code === 'KeyC') {
-      e.preventDefault()
-      if (e.type === 'keydown') void copySelection()
-      return false
-    }
-    // Returning false lets the browser fire its native paste event, which xterm handles.
-    return e.code !== 'KeyV'
-  })
   tab.term.onScroll(() => selViewTick.value++)
   tab.term.onSelectionChange(() => {
     if (tab === activeTab.value && !tab.term?.hasSelection()) touchSel.value = null
@@ -562,9 +566,11 @@ async function initTab(tab: TabState) {
 }
 
 // Attaches to the session shellId, if given, or starts a new one.
-async function addTab(shellId = '') {
-  const tab = createTabState(shellId ? '' : activeTab.value?.shellId ?? props.prevSession, shellId)
-  tabs.value = [...tabs.value, tab]
+// after: the tab it goes after, and whose directory it starts in; last, and in the active tab's, if none.
+async function addTab(shellId = '', after?: TabState) {
+  const tab = createTabState(shellId ? '' : (after ?? activeTab.value)?.shellId ?? props.prevSession, shellId)
+  const at = after ? tabs.value.indexOf(after) + 1 : tabs.value.length
+  tabs.value = [...tabs.value.slice(0, at), tab, ...tabs.value.slice(at)]
   activeTabId.value = tab.id
   // initTab needs the new tab's .terminal-mount div (v-for'd below) to
   // already exist in the DOM before it can open the terminal into it.
@@ -573,6 +579,7 @@ async function addTab(shellId = '') {
 }
 
 async function switchTab(id: number) {
+  if (activeTabId.value !== id) findOpen.value = false
   if (activeTabId.value === id) {
     activeTab.value?.term?.focus()
     return
@@ -598,7 +605,80 @@ function closeTab(id: number, end = true) {
     emit('close')
     return
   }
-  void switchTab(remaining[Math.min(idx, remaining.length - 1)]!.id)
+  if (activeTabId.value === id) void switchTab(remaining[Math.min(idx, remaining.length - 1)]!.id)
+}
+
+function moveTab(from: number, to: number) {
+  const next = moved(tabs.value, from, to)
+  if (!next) return
+  tabs.value = next
+  void switchTab(next[to]!.id)
+}
+
+const tabMenu = ref<{ x: number; y: number; id: number } | null>(null)
+const tabMenuItems = computed<TerminalMenuItem[]>(() => {
+  const id = tabMenu.value?.id
+  return [
+    { label: 'New Tab Here', run: () => void addTab('', tabs.value.find((t) => t.id === id)) },
+    { label: 'Close Tab', run: () => void requestCloseTab(id!) },
+  ]
+})
+
+const findOpen = ref(false)
+const findRef = ref<InstanceType<typeof TerminalFind> | null>(null)
+const settingsOpen = ref(false)
+const focusTerminal = () => activeTab.value?.term?.focus()
+
+function openFind() {
+  if (findOpen.value) findRef.value?.focus()
+  else findOpen.value = true
+}
+function closeFind() {
+  findOpen.value = false
+  focusTerminal()
+}
+function closeSettings() {
+  settingsOpen.value = false
+  focusTerminal()
+}
+// The bar takes its room from the terminal.
+watch(findOpen, () => handleResize(), { flush: 'post' })
+
+watch([terminalSettings, xtermTheme, findOpen], () => {
+  for (const { id, term } of tabs.value) {
+    if (!term) continue
+    term.options.fontSize = terminalSettings.fontSize
+    term.options.scrollback = terminalSettings.scrollback
+    // Find selects the match it's on, which would cover its highlight.
+    term.options.theme = findOpen.value && id === activeTabId.value
+      ? { ...xtermTheme.value, selectionBackground: terminalTheme.value.matchActive }
+      : xtermTheme.value
+  }
+  handleResize()
+})
+
+function runAction(action: TerminalAction) {
+  const tab = activeTab.value
+  const term = tab?.term
+  if (!term) return
+  switch (action) {
+    case 'copy': return void copySelection()
+    case 'paste': return void pasteClipboard()
+    case 'select-all': return term.selectAll()
+    case 'find': return openFind()
+    case 'settings': settingsOpen.value = true; return
+    case 'larger': terminalSettings.fontSize = clampFontSize(terminalSettings.fontSize + 1); return
+    case 'smaller': terminalSettings.fontSize = clampFontSize(terminalSettings.fontSize - 1); return
+    case 'default-size': terminalSettings.fontSize = DEFAULT_FONT_SIZE; return
+    // Forgets the scrollback and brings the prompt to the top; a full-screen program keeps its screen.
+    case 'clear':
+      if (term.buffer.active.type === 'normal') term.clear()
+      return
+    // And has the program draw itself again, as Ctrl+L does.
+    case 'reset':
+      term.reset()
+      if (!tab.pending) tab.conn?.send(enc.encode('\x0c'))
+  }
 }
 
 const BUSY_CHECK_TIMEOUT_MS = 3_000
@@ -671,7 +751,7 @@ async function attachDetached() {
 }
 
 const commands = computed<Command[]>(() => [
-  { id: 'new-tab', label: 'New tab', icon: 'bi-plus-lg', run: () => void addTab() },
+  { id: 'new-tab', label: 'New tab', icon: 'bi-plus-lg', run: () => void addTab('', activeTab.value ?? undefined) },
   { id: 'attach-detached', label: 'Reopen detached shells', icon: 'bi-terminal-plus', run: () => void attachDetached() },
   ...(activeTab.value ? [
     { id: 'close-tab', label: 'Close tab', icon: 'bi-x-lg', run: () => void requestCloseTab(activeTab.value!.id) },
@@ -680,6 +760,10 @@ const commands = computed<Command[]>(() => [
     ] : []),
     { id: 'copy', label: 'Copy selection', icon: 'bi-clipboard', keys: isMac ? ['⌘', 'C'] : ['Ctrl', 'Shift', 'C'], run: () => void copySelection() },
     { id: 'paste', label: 'Paste', icon: 'bi-clipboard-check', keys: isMac ? ['⌘', 'V'] : ['Ctrl', 'Shift', 'V'], run: () => void pasteClipboard() },
+    { id: 'find', label: 'Find in terminal', icon: 'bi-search', run: openFind },
+    { id: 'clear', label: 'Clear terminal', icon: 'bi-eraser', run: () => runAction('clear') },
+    { id: 'reset', label: 'Reset terminal', icon: 'bi-arrow-counterclockwise', run: () => runAction('reset') },
+    { id: 'settings', label: 'Terminal settings', icon: 'bi-gear', run: () => runAction('settings') },
   ] : []),
   ...tabs.value.slice(0, 9).map((t, i) => ({
     id: `tab:${t.id}`, label: `Go to tab: ${t.label}`, icon: 'bi-terminal', keys: [isMac ? '⌥' : 'Alt', String(i + 1)],
@@ -687,7 +771,7 @@ const commands = computed<Command[]>(() => [
   })),
 ].map((c) => ({ group: '', ...c })))
 
-defineExpose({ requestClose, commands })
+defineExpose({ requestClose, commands, runAction, focus: focusTerminal })
 
 function confirmPendingClose() {
   const p = pendingClose.value
@@ -805,19 +889,33 @@ function openContextMenu(e: MouseEvent) {
     if (!touchStartPoint) selectAnchor = null
     return
   }
-  contextMenu.value = { x: e.clientX, y: e.clientY, canCopy: !!activeTab.value?.term?.hasSelection() }
+  const term = activeTab.value?.term
+  // A program that takes the mouse gets its right clicks too; Shift keeps them here.
+  if (term && term.modes.mouseTrackingMode !== 'none' && !e.shiftKey) return
+  contextMenu.value = { x: e.clientX, y: e.clientY, canCopy: !!term?.hasSelection() }
 }
 
-async function runContextAction(action: () => Promise<void>) {
-  const touch = contextMenu.value?.touch
-  contextMenu.value = null
-  await action()
-  if (touch) clearTouchSelection()
-  activeTab.value?.term?.focus()
-}
+const contextMenuItems = computed<(TerminalMenuItem | null)[]>(() => {
+  const menu = contextMenu.value
+  if (!menu) return []
+  if (menu.touch) {
+    const touchItem = (label: string, action: () => Promise<void>, disabled = false) => ({
+      label, disabled, run: () => void action().finally(() => { clearTouchSelection(); focusTerminal() }),
+    })
+    return [touchItem('Copy', copySelection, !menu.canCopy), touchItem('Paste', pasteClipboard)]
+  }
+  const item = (label: string, action: keyof typeof KEY_LABELS & TerminalAction, disabled = false) => ({
+    label, disabled, keys: KEY_LABELS[action], run: () => runAction(action),
+  })
+  return [
+    item('Copy', 'copy', !menu.canCopy), item('Paste', 'paste'), item('Find…', 'find'), item('Select All', 'select-all'),
+    null, item('Clear', 'clear'), item('Reset', 'reset'),
+    null, item('Settings…', 'settings'),
+  ]
+})
 
-function closeContextMenu() {
-  if (contextMenu.value?.touch) clearTouchSelection()
+function closeContextMenu(picked = false) {
+  if (contextMenu.value?.touch && !picked) clearTouchSelection()
   contextMenu.value = null
 }
 
@@ -1012,16 +1110,22 @@ const releaseMobileKey = (label: string) => {
 }
 
 function handleTabShortcut(e: KeyboardEvent) {
-  if (props.single || !e.altKey || e.ctrlKey || e.metaKey) return
-  const n = parseInt(e.key, 10)
-  if (n >= 1 && n <= 9) {
-    const tab = tabs.value[n - 1]
-    if (tab) {
-      e.preventDefault()
-      e.stopPropagation()
-      void switchTab(tab.id)
-    }
+  if (props.single) return
+  const action = tabAction(e)
+  if (!action || action === 'group') return
+  if ('show' in action) {
+    const tab = tabs.value[action.show]
+    if (!tab) return
+    void switchTab(tab.id)
+  } else {
+    // Only from this window's terminal: elsewhere these keys select words.
+    const target = e.target as Element
+    if (!target.closest('.xterm') || !panelRef.value?.contains(target)) return
+    const from = tabs.value.findIndex((t) => t.id === activeTabId.value)
+    moveTab(from, from + action.move)
   }
+  e.preventDefault()
+  e.stopPropagation()
 }
 
 onMounted(async () => {
@@ -1092,12 +1196,25 @@ watch(() => props.focused, (focused) => {
         class="tab-bar-bleed"
         :tabs="stripTabs"
         :active-id="activeTabId"
-        new-tab-title="New terminal"
+        :style="terminalCssVars"
+        terminal
+        new-tab-title="New Tab"
         @switch="switchTab"
         @close="requestCloseTab"
-        @add="addTab"
+        @add="addTab('', activeTab ?? undefined)"
+        @move="moveTab"
+        @tab-menu="(id, e) => (tabMenu = { id, x: e.clientX, y: e.clientY })"
       />
     </Teleport>
+    <TerminalMenu v-if="tabMenu" :x="tabMenu.x" :y="tabMenu.y" :items="tabMenuItems" @close="tabMenu = null" />
+
+    <TerminalFind
+      v-if="findOpen && activeTab?.term && activeTab.search"
+      ref="findRef"
+      :term="activeTab.term"
+      :search="activeTab.search"
+      @close="closeFind"
+    />
 
     <div
       v-for="tab in tabs"
@@ -1114,12 +1231,6 @@ watch(() => props.focused, (focused) => {
     </div>
 
     <Teleport to="body">
-      <div
-        v-if="contextMenu"
-        class="ctx-backdrop"
-        @pointerdown="closeContextMenu"
-        @contextmenu.prevent="closeContextMenu"
-      ></div>
       <div
         v-if="selHandles?.start"
         class="sel-handle sel-handle--start"
@@ -1138,23 +1249,17 @@ watch(() => props.focused, (focused) => {
         @pointerup="onHandleUp"
         @pointercancel="onHandleUp"
       ></div>
-      <div
-        v-if="contextMenu"
-        class="ctx-menu"
-        :class="{ 'ctx-menu--touch': contextMenu.touch }"
-        :style="{ top: contextMenu.y + 'px', left: contextMenu.x + 'px' }"
-        @keydown.esc="closeContextMenu"
-      >
-        <button class="ctx-item" :disabled="!contextMenu.canCopy" @click="runContextAction(copySelection)">
-          <i class="bi bi-clipboard"></i>
-          Copy
-        </button>
-        <button class="ctx-item" @click="runContextAction(pasteClipboard)">
-          <i class="bi bi-clipboard-check"></i>
-          Paste
-        </button>
-      </div>
     </Teleport>
+    <TerminalMenu
+      v-if="contextMenu"
+      :key="`${contextMenu.x},${contextMenu.y}`"
+      :x="contextMenu.x"
+      :y="contextMenu.y"
+      :items="contextMenuItems"
+      :row="contextMenu.touch"
+      @close="closeContextMenu"
+    />
+    <TerminalSettings v-if="settingsOpen" @close="closeSettings" />
 
     <div
       v-if="isMobile"
@@ -1311,7 +1416,7 @@ watch(() => props.focused, (focused) => {
 .terminal-panel {
   width: 100%;
   height: 100%;
-  background: #1e1e1e;
+  background: var(--term-bg);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1320,65 +1425,21 @@ watch(() => props.focused, (focused) => {
   overscroll-behavior: contain;
 }
 
-/* Terminal only ever renders inside a FloatingWindow, and TabStrip is the
-   sole content teleported into its titlebar — bleeds into the titlebar's
-   own 0.25rem/0.6rem padding so the 32px-tall tab strip fills it
-   edge-to-edge instead of sitting inside it (see TabStrip.vue for why this
-   isn't baked into the component itself: TextEditor nests it next to a
-   "Files" button and bleeds its own wrapper instead). */
+/* Starts where the terminal's text does, rather than at the titlebar's own padding. */
 .tab-bar-bleed {
-  margin: -0.25rem 0 -0.25rem -0.6rem;
+  margin-left: -0.35rem;
 }
 
 .terminal-body {
   flex: 1;
   min-height: 0;
-  padding: 4px;
+  /* The scrollbar is in the room on the right. */
+  padding: 4px 1px 0 8px;
   overflow: hidden;
-  background: #1e1e1e;
+  background: var(--term-bg);
   overscroll-behavior: contain;
   touch-action: none;
 }
-
-.ctx-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 9998;
-}
-
-.ctx-menu {
-  position: fixed;
-  z-index: 9999;
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(71, 85, 105, 0.14);
-  padding: 0.3rem;
-  min-width: 160px;
-  animation: dropdown-pop 0.13s var(--ease-out);
-}
-
-.ctx-item {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  width: 100%;
-  padding: 0.5rem 0.75rem;
-  border: none;
-  border-radius: 8px;
-  background: none;
-  font-family: inherit;
-  font-size: 0.84rem;
-  font-weight: 500;
-  color: #1e293b;
-  cursor: pointer;
-  text-align: left;
-  transition: background 0.1s;
-}
-
-.ctx-item:hover:not(:disabled) { background: #f1f5f9; }
-.ctx-item:disabled { opacity: 0.45; cursor: default; }
-.ctx-item .bi { font-size: 0.95rem; color: var(--theme-accent); }
 
 .sel-handle {
   position: fixed;
@@ -1392,16 +1453,6 @@ watch(() => props.focused, (focused) => {
 
 .sel-handle--start { border-top-right-radius: 0; }
 .sel-handle--end { border-top-left-radius: 0; }
-
-.ctx-menu--touch {
-  display: flex;
-  min-width: 0;
-}
-
-.ctx-menu--touch .ctx-item {
-  width: auto;
-  padding: 0.6rem 0.9rem;
-}
 
 .terminal-keybar-spacer {
   flex-shrink: 0;
@@ -1484,28 +1535,28 @@ watch(() => props.focused, (focused) => {
 }
 
 .terminal-body :deep(.xterm-viewport) {
-  background: #1e1e1e !important;
+  background: var(--term-bg) !important;
   overflow-y: auto !important;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
 
-/* Replaced by .native-scrollbar. */
-.terminal-body :deep(.xterm-scrollable-element > .scrollbar) {
-  display: none;
+/* Always shown while there's history, rather than fading out. */
+.terminal-body :deep(.has-history .xterm-scrollable-element > .scrollbar.vertical) {
+  opacity: 1;
+  /* Over Bootstrap's .invisible, which xterm's class for it happens to be. */
+  visibility: visible !important;
+  /* Over the screen, as xterm has it only while it's shown. */
+  z-index: 11;
+  pointer-events: auto;
 }
 
-/* Same scrollbar as the text editor's (.editor-layout). */
-.terminal-body :deep(.native-scrollbar) {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 15px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  z-index: 11;
-  color-scheme: dark;
-  scrollbar-color: #3a3a3a #000000;
+.terminal-body :deep(.xterm-scrollable-element > .scrollbar > .slider) {
+  border-radius: 3px;
+}
+
+/* Where Find's matches are, which would be drawn over the scrollbar. */
+.terminal-body :deep(.xterm-decoration-overview-ruler) {
+  display: none !important;
 }
 </style>

@@ -16,6 +16,7 @@ import { useCapabilitiesStore } from '@/stores/capabilities'
 import { useCommandPaletteStore, type PaletteCommandSource } from '@/stores/commandPalette'
 import EmbeddedDesktopFiles from '@/components/EmbeddedDesktopFiles.vue'
 import TerminalPanel from '@/components/TerminalPanel.vue'
+import { terminalWindowVars } from '@/utils/terminalSettings'
 import ResourceMonitor from '@/components/ResourceMonitor.vue'
 import AgentPanel from '@/components/AgentPanel.vue'
 import DesktopSettingsPanel from '@/components/DesktopSettingsPanel.vue'
@@ -996,6 +997,7 @@ onUnmounted(() => {
           :mobile="isMobile"
           :use-toolbar-titlebar="win.appId === 'files' || win.appId === 'terminal' || win.appId === 'text-editor'"
           :dark-titlebar="win.appId === 'terminal' || win.appId === 'text-editor' || win.appId === 'agents'"
+          :style="win.appId === 'terminal' ? terminalWindowVars : undefined"
           :inset-left="insetLeft"
           :inset-right="insetRight"
           :inset-bottom="insetBottom"
