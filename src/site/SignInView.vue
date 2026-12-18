@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { takeReturnPath } from '@/router/returnPath'
 import { errorMessage } from '@/utils/errorMessage'
 
+import SignInCard from './SignInCard.vue'
 import { SIGN_IN_PATH, finishSignIn, startSignIn } from './signIn'
 import type { Site } from './site'
 
@@ -41,20 +42,5 @@ async function start() {
 </script>
 
 <template>
-  <div class="row justify-content-center align-items-center flex-grow-1 w-100 m-0 px-3 px-md-0">
-    <div class="col-12 col-sm-10 col-md-6 col-lg-4">
-      <div class="card shadow-lg border-0 fade-in-up">
-        <div class="card-body p-4 p-md-5 text-center">
-          <h3 class="card-title fw-bold mb-2">Deskconn {{ site.name }}</h3>
-          <p class="text-muted mb-4">{{ site.tagline }}</p>
-          <div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
-          <div class="d-grid">
-            <button class="btn btn-primary btn-lg" :disabled="busy" @click="start">
-              {{ busy ? 'Signing in…' : 'Sign in with Deskconn' }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <SignInCard :title="`Deskconn ${site.name}`" :tagline="site.tagline" :busy="busy" :error="error" @start="start" />
 </template>

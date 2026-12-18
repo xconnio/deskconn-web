@@ -1,76 +1,96 @@
+/* Looks as the files and terminal sites do (src/site, src/assets/theme.css), without their
+   stylesheets: those load Bootstrap, and a font from another origin, which this site never does. */
+@font-face {
+  font-family: 'Nunito';
+  src: url('../../src/assets/fonts/Nunito-latin.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+/* light-dark() goes by color-scheme. As on the other sites, whatever the browser prefers: the lists
+   are on navy, as their machine list, and signing in is on white. */
 :root {
-  --bg: #f6f7f9;
-  --card: #fff;
-  --text: #16181d;
-  --muted: #5f6672;
-  --line: #e2e5ea;
-  --accent: #2f6fed;
-  --accent-text: #fff;
-  --ok: #1d7a46;
-  --error: #b42318;
-  --notice-bg: #fff6e0;
-  --notice-text: #6b4a00;
+  --bg: light-dark(#fff, #0f172a);
+  --card: light-dark(#fff, #1e293b);
+  --soft: light-dark(#f1f5f9, #273449);
+  --text: light-dark(#0f172a, #f1f5f9);
+  --muted: light-dark(#64748b, #94a3b8);
+  --line: light-dark(#e2e8f0, #334155);
+  --primary: light-dark(#111827, #f1f5f9);
+  --primary-text: light-dark(#fff, #0f172a);
+  --accent: light-dark(#2563eb, #60a5fa);
+  --ok: light-dark(#15803d, #4ade80);
+  --error: light-dark(#dc2626, #f87171);
+  --notice-bg: light-dark(#fef3c7, #3b2f14);
+  --notice-text: light-dark(#78350f, #fcd34d);
   color-scheme: light dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111317;
-    --card: #1a1d23;
-    --text: #e9ebef;
-    --muted: #9aa1ad;
-    --line: #2b3039;
-    --accent: #5b8ff9;
-    --ok: #5cc58a;
-    --error: #ff8a80;
-    --notice-bg: #2e2612;
-    --notice-text: #f3d48a;
-  }
-}
+:root:has(.home) { color-scheme: dark; }
+:root:has(.signin) { color-scheme: light; }
 
 * { box-sizing: border-box; }
 
-html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { margin: 0; background: var(--bg); -webkit-tap-highlight-color: transparent; }
 
-body { -webkit-tap-highlight-color: transparent; }
-
-#app {
+.page {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--bg);
+  color: var(--text);
 }
 
 .bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 14px 20px;
+  gap: 8px;
+  min-height: 49px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
 }
-
-.brand { color: inherit; font-weight: 650; text-decoration: none; }
+.brand { flex: none; margin-right: auto; color: inherit; font-weight: 700; text-decoration: none; }
 .brand span { color: var(--accent); }
+.user { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.875rem; }
 
-main { flex: 1; width: 100%; max-width: 520px; margin: 0 auto; padding: 8px 16px 24px; }
+main { flex: 1; display: flex; flex-direction: column; width: 100%; padding: 24px 16px; }
+.signin main { padding: 0; }
+.home main { max-width: 960px; margin: 0 auto; padding-top: 40px; }
 
 .card {
+  width: 100%;
+  max-width: 520px;
+  margin: auto;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 24px 20px;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(15 23 42 / 0.12);
+  padding: 32px 28px;
 }
+/* A folder is a page, as in the Files app, not a card on one. */
+.card.wide { max-width: 1200px; margin: 0 auto; padding: 0; border: 0; box-shadow: none; background: none; }
 
-h1 { font-size: 1.35rem; line-height: 1.3; margin: 0 0 8px; overflow-wrap: anywhere; }
+h1 { font-size: 1.5rem; line-height: 1.3; letter-spacing: -0.025em; margin: 0 0 8px; overflow-wrap: anywhere; }
 p { margin: 0 0 16px; }
 
 .muted { color: var(--muted); }
 .small { font-size: 0.875rem; }
-.from { margin-bottom: 4px; }
-.name { display: flex; gap: 10px; align-items: flex-start; }
-.icon { flex: none; }
+.from { margin-bottom: 8px; }
+.name { display: flex; gap: 12px; align-items: center; }
+.icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 1.15rem;
+}
 
 .facts {
   display: grid;
@@ -82,48 +102,37 @@ p { margin: 0 0 16px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
 
-button, input { font: inherit; }
-
 button {
+  font: inherit;
+  font-weight: 600;
   min-height: 44px;
   padding: 0 18px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid var(--line);
   background: transparent;
   color: var(--text);
   cursor: pointer;
   touch-action: manipulation;
   user-select: none;
+  transition: background 0.12s, color 0.12s;
 }
 button:disabled { opacity: 0.6; cursor: default; }
-button.primary { width: 100%; background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+button.primary { width: 100%; background: var(--primary); border-color: var(--primary); color: var(--primary-text); font-weight: 700; }
 button.link { min-height: 0; padding: 4px 0; border: 0; color: var(--accent); }
+button.signout { flex: none; min-height: 32px; padding: 0 10px; border-radius: 6px; font-size: 0.875rem; font-weight: 400; }
 
 @media (hover: hover) {
-  button.primary:not(:disabled):hover { filter: brightness(1.08); }
+  button:not(:disabled, .primary, .link):hover { background: var(--soft); }
+  button.primary:not(:disabled):hover { background: color-mix(in srgb, var(--primary) 88%, var(--bg)); }
   button.link:hover { text-decoration: underline; }
 }
 
-form { display: grid; gap: 14px; margin-bottom: 16px; }
-label { display: grid; gap: 6px; font-size: 0.9375rem; }
-
-input {
-  /* 16px: smaller makes iOS zoom into the field. */
-  font-size: 16px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
-  color: var(--text);
-}
-input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 a { color: var(--accent); }
 
 .notice { background: var(--notice-bg); color: var(--notice-text); padding: 12px 14px; border-radius: 10px; }
 .error { color: var(--error); }
-.signup { margin-top: 20px; }
 .ok { color: var(--ok); }
 
 .progress { display: grid; gap: 6px; margin-bottom: 16px; }
@@ -131,7 +140,7 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 
 .secret { margin-bottom: 8px; }
 .secret > p { margin: 12px 0 0; }
-.secret .values { list-style: none; margin: 0 0 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.secret .values { list-style: none; margin: 0 0 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
 .secret .values li + li { border-top: 1px solid var(--line); }
 .secret .values p { margin: 0; padding: 10px 0; overflow-wrap: anywhere; }
 .secret .value { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: flex-end; padding: 10px 0; }
@@ -144,15 +153,34 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .secret .value button { flex: none; }
 .secret .value button.link { min-height: 44px; }
 
-.shares { list-style: none; margin: 16px 0 0; padding: 0; }
-.shares li + li { border-top: 1px solid var(--line); }
-.shares a { display: flex; gap: 12px; padding: 12px 0; color: inherit; text-decoration: none; }
-.shares a.dim { opacity: 0.6; }
-.shares .what { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.title { font-size: 2rem; margin-bottom: 16px; }
+
+.shares { list-style: none; display: grid; gap: 10px; margin: 0; padding: 0; }
+.share {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s;
+}
+.share.dim :is(.icon, .what) { opacity: 0.6; }
+.share .what { flex: 1; display: grid; min-width: 0; overflow-wrap: anywhere; }
+@media (hover: hover) {
+  a.share:hover { border-color: var(--muted); }
+}
 
 .foot { text-align: center; font-size: 0.8125rem; padding: 0 24px 20px; }
 
 button.wide { width: 100%; margin-top: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
 
 .preview { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; background: rgb(0 0 0 / 0.92); color: #fff; }
 .preview header { display: flex; gap: 8px; align-items: center; padding: 8px 12px; }

@@ -267,7 +267,7 @@ onMounted(() => go(path.value))
 
 @media (hover: hover) {
   .breadcrumb-chip:not(.breadcrumb-chip-current):hover {
-    background: var(--bg);
+    background: var(--soft);
     color: var(--text);
   }
 }
@@ -399,7 +399,7 @@ onMounted(() => go(path.value))
 
 @media (min-width: 768px) and (hover: hover) {
   .entry-row:not(:disabled):hover {
-    background: var(--bg);
+    background: var(--soft);
     border-color: var(--line);
     box-shadow: none;
   }
