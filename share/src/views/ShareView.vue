@@ -10,6 +10,7 @@ import { LOGIN_EXPIRED, Machine, ShareVisit, type Access, type ShareInfo } from 
 import { ShareError } from '../lib/shareStream'
 import FolderBrowser from './FolderBrowser.vue'
 import MediaPreview from './MediaPreview.vue'
+import SecretView from './SecretView.vue'
 
 const props = defineProps<{ access: Access }>()
 const emit = defineEmits<{ signedOut: [] }>()
@@ -19,8 +20,8 @@ const state = ref<State>('loading')
 const error = ref('')
 const info = ref<ShareInfo | null>(null)
 const secret = ref<string | null>(null)
+const visible = ref<string[]>([])
 const progress = ref<Progress | null>(null)
-const copied = ref(false)
 // The file's size as the machine reports it now: it may have been edited since it was shared.
 const previewSize = ref<number | null>(null)
 let visit: ShareVisit | null = null
@@ -109,7 +110,7 @@ async function download() {
   try {
     await (await machine.get()).with(async (share) => {
       const { content } = share
-      if (content.content_type === 'secret') secret.value = content.secret ?? ''
+      if (content.content_type === 'secret') [secret.value, visible.value] = [content.secret ?? '', content.visible ?? []]
       else await save(content.name, content.size, share.read(content.name, 0, content.size), (p) => (progress.value = p))
     })
     state.value = 'done'
@@ -125,12 +126,6 @@ async function download() {
     visit = fresh
     info.value = fresh.info
   }
-}
-
-async function copySecret() {
-  await navigator.clipboard.writeText(secret.value ?? '')
-  copied.value = true
-  setTimeout(() => (copied.value = false), 2000)
 }
 
 onMounted(load)
@@ -171,11 +166,7 @@ onBeforeUnmount(() => machine.reset())
         </template>
       </dl>
 
-      <div v-if="secret !== null" class="secret">
-        <pre>{{ secret }}</pre>
-        <button type="button" @click="copySecret">{{ copied ? 'Copied' : 'Copy' }}</button>
-        <p class="muted">This won’t be shown again once you leave the page.</p>
-      </div>
+      <SecretView v-if="secret !== null" :secret="secret" :visible="visible" />
 
       <!-- A one-time download just done: the share is used up now, by this download. -->
       <p v-else-if="blocked && state === 'done'" class="ok">Downloaded. Check your downloads folder.</p>

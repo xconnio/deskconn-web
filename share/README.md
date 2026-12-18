@@ -35,7 +35,11 @@ or into `~/.ssh`, `~/.gnupg` or `~/.deskconn`, whether listing, previewing or sa
 
 Browsing doesn't use up a download; a thumbnail, a preview or a saved file does (each shows the
 file). The visit may then preview and save as many of the share's files as it likes for 4 hours:
-it's one download. Secrets are shown on the page.
+it's one download.
+
+A secret is on the page, each value of its `KEY=value` lines on its own. Those `desk share --hide`
+names (`--hide-all`: every one), comments beside them, and a secret without keys are hidden until
+shown, and can be copied while hidden.
 
 The preview code is the web app's: file types from `src/utils/fileTypes.ts`, the range-request
 proxy from `src/swStream.ts` (both service workers use it) and `src/utils/mediaStream.ts`.
