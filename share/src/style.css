@@ -130,17 +130,19 @@ a { color: var(--accent); }
 progress { width: 100%; height: 8px; accent-color: var(--accent); }
 
 .secret { margin-bottom: 8px; }
-.secret pre {
-  margin: 0 0 12px;
-  padding: 14px;
-  border-radius: 10px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 0.9375rem;
-  user-select: all;
-}
+.secret > p { margin: 12px 0 0; }
+.secret .values { list-style: none; margin: 0 0 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.secret .values li + li { border-top: 1px solid var(--line); }
+.secret .values p { margin: 0; padding: 10px 0; overflow-wrap: anywhere; }
+.secret .value { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: flex-end; padding: 10px 0; }
+.secret .value .what { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.secret .value.long .what { flex-basis: 100%; }
+.secret .value code { font-size: 0.9375rem; white-space: pre-wrap; user-select: all; }
+.secret .value .digits { color: var(--accent); }
+.secret .value .symbols { color: var(--error); }
+.secret .value .dots { letter-spacing: 2px; user-select: none; }
+.secret .value button { flex: none; }
+.secret .value button.link { min-height: 44px; }
 
 .shares { list-style: none; margin: 16px 0 0; padding: 0; }
 .shares li + li { border-top: 1px solid var(--line); }

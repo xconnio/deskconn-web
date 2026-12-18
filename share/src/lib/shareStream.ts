@@ -31,6 +31,8 @@ export interface ShareContent {
   name: string
   size: number
   secret?: string
+  /** Keys of the secret's KEY=value lines whose values the sender lets show at once. */
+  visible?: string[]
 }
 
 /** At most this many paths per thumbnails request. */
