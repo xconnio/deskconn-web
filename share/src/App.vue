@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { SIGN_IN_PATH, currentLogin, signOut, type Login } from './lib/auth'
 import { supported } from './lib/connection'
 import { parseToken } from './lib/shareCrypto'
+import MyShares from './views/MyShares.vue'
 import ReceivedList from './views/ReceivedList.vue'
 import ShareView from './views/ShareView.vue'
 import SignIn from './views/SignIn.vue'
@@ -12,6 +13,7 @@ import SignIn from './views/SignIn.vue'
 //   /#<token>   a public link: the token never reaches a server, not even this site's
 //   /s/<id>     a share for named users: they sign in to open it
 //   /           what's been shared with the signed-in user
+//   /mine       what the signed-in user shares, to revoke
 //   /signin     back from signing in through the web app (SignIn.vue)
 const signingIn = location.pathname === SIGN_IN_PATH
 // A public link's token is taken out of the address bar once read, so it isn't left in the tab's
@@ -28,6 +30,12 @@ const badLink = !signingIn && !token && location.hash.length > 1
 const login = ref<Login | null>(currentLogin())
 const needsLogin = computed(() => !token && (signingIn || !login.value))
 
+// The two lists, in the address bar too: a reload, or signing in, comes back to the one on show.
+const showMine = ref(/^\/mine\/?$/.test(location.pathname))
+function show(mine: boolean) {
+  showMine.value = mine
+  history.replaceState(null, '', mine ? '/mine' : '/')
+}
 // The sign-in page is the other sites', with nothing around it.
 const signin = computed(() => supported() && !badLink && needsLogin.value)
 const home = computed(() => supported() && !badLink && !token && !named && !needsLogin.value)
@@ -70,8 +78,14 @@ async function leave() {
       <ShareView v-else-if="named && login" :key="named" :access="{ shareId: named, login }" @signed-out="leave" />
 
       <template v-else-if="login">
-        <h1 class="title">Shared with you</h1>
-        <ReceivedList :login="login" @signed-out="leave" />
+        <h1 class="title">Shares</h1>
+        <nav class="tabs" aria-label="Shares">
+          <button type="button" :aria-current="showMine ? undefined : 'page'" @click="show(false)">Shared with you</button>
+          <button type="button" :aria-current="showMine ? 'page' : undefined" @click="show(true)">My shares</button>
+        </nav>
+        <KeepAlive>
+          <component :is="showMine ? MyShares : ReceivedList" :login="login" @signed-out="leave" />
+        </KeepAlive>
       </template>
     </main>
 

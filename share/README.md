@@ -17,6 +17,7 @@ never travels in a link, and a code is no use to anyone but the tab that asked f
 | `/#<token>` | A public link. The token (share ID + secret) stays in the fragment, so it never reaches a server, this site's included. |
 | `/s/<id>` | A share for named users: they sign in through the web app to open it. |
 | `/` | What's been shared with the signed-in user. |
+| `/mine` | What the signed-in user shares, each with a button to revoke it. Needs a router and share service that let `user:share` call `share.list` and `share.revoke`; before that it links to the web app's Settings. |
 
 A shared folder is browsed live, as the web app's Files app browses a machine:
 

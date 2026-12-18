@@ -39,7 +39,7 @@ async function start() {
   <SignInCard
     :title="forShare ? 'Sign in to open this share' : 'Deskconn Share'"
     :tagline="
-      forShare ? 'Sign in with the email it was sent to.' : 'What’s been shared with you.'
+      forShare ? 'Sign in with the email it was sent to.' : 'What’s been shared with you, and what you share.'
     "
     :busy="busy"
     :error="error"
