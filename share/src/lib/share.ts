@@ -4,6 +4,8 @@
 // it; a named user looks it up with their key and joins with the guest ticket share.info gives.
 import type { ClientAuthenticator } from '@xconnio/xconn'
 
+import type { Share } from '@/services/shares'
+
 import { LOGIN_AUTHID, type Login } from './auth'
 import { CLOUD_REALM, anonymousLogin, connect, connectDirect, join, keyLogin, ticketLogin, type Session } from './connection'
 import { linkKeys } from './shareCrypto'
@@ -238,16 +240,29 @@ async function lookUp(access: Access, ticket: string | null): Promise<ShareInfo>
   }
 }
 
-/** Shares sent to the signed-in user. */
-export async function received(login: Login): Promise<ShareInfo[]> {
+/** Calls the share service as the signed-in user. */
+async function callAs(login: Login, procedure: string, ...args: unknown[]): Promise<unknown[]> {
   const transport = await connect()
   try {
     const cloud = await join(transport, CLOUD_REALM, keyLogin(login.email, login.privateKey)).catch(() => {
       throw new ShareError(LOGIN_EXPIRED)
     })
-    const result = await cloud.call('com.deskconn.share.received').send()
-    return result.args as ShareInfo[] // one argument per share
+    const result = await cloud.call(procedure).args(...args).send()
+    return result.args ?? []
   } finally {
     await transport.close().catch(() => {})
   }
+}
+
+// Lists answer with one argument per share.
+
+/** Shares sent to the signed-in user. */
+export const received = (login: Login) => callAs(login, 'com.deskconn.share.received') as Promise<ShareInfo[]>
+
+/** Shares the signed-in user made, newest first. */
+export const mine = (login: Login) => callAs(login, 'com.deskconn.share.list') as Promise<Share[]>
+
+/** Stops a share the signed-in user made, for good. */
+export async function revoke(login: Login, shareId: string): Promise<void> {
+  await callAs(login, 'com.deskconn.share.revoke', shareId)
 }

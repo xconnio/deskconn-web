@@ -19,7 +19,7 @@ const SITES = {
   share: {
     name: 'Deskconn Share',
     url: SHARE_URL,
-    access: 'It will see the files and secrets shared with this account.',
+    access: 'It will see the files and secrets shared with this account, and can list and revoke the ones you share.',
   },
   files: {
     name: 'Deskconn Files',

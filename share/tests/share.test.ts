@@ -108,7 +108,7 @@ vi.stubGlobal('sessionStorage', {
   removeItem: (k: string) => void tabStore.delete(k),
 })
 
-const { LOGIN_EXPIRED, Machine, ShareVisit, received } = await import('../src/lib/share')
+const { LOGIN_EXPIRED, Machine, ShareVisit, mine, received, revoke } = await import('../src/lib/share')
 const { ShareError } = await import('../src/lib/shareStream')
 const { currentLogin, finishSignIn, startSignIn } = await import('../src/lib/auth')
 const { messageFor } = await import('../src/lib/messages')
@@ -251,6 +251,18 @@ describe('ShareVisit', () => {
   it('lists what’s been shared with the user, one share per argument', async () => {
     router.answers['com.deskconn.share.received'] = [{ id: 'a' }, { id: 'b' }]
     expect((await received(login)).map((s) => s.id)).toEqual(['a', 'b'])
+  })
+
+  it('lists the user’s own shares, and revokes one, with their key', async () => {
+    router.answers['com.deskconn.share.list'] = [{ id: 'a' }, { id: 'b' }]
+    router.answers['com.deskconn.share.revoke'] = []
+    expect((await mine(login)).map((s) => s.id)).toEqual(['a', 'b'])
+    await revoke(login, 'a')
+    expect(router.calls.at(-1)).toEqual({ realm: 'com.deskconn', uri: 'com.deskconn.share.revoke', args: ['a'] })
+    expect(router.joins.map((j) => j.login)).toEqual(Array(2).fill(`key ${login.email} ${login.privateKey}`))
+    expect(router.closed).toBe(2)
+    router.refuse.add('com.deskconn')
+    await expect(revoke(login, 'a')).rejects.toMatchObject({ uri: LOGIN_EXPIRED })
   })
 })
 
