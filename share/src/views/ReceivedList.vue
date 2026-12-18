@@ -6,6 +6,7 @@ import { formatDate, formatSize } from '../lib/format'
 import { messageFor } from '../lib/messages'
 import { LOGIN_EXPIRED, received, type ShareInfo } from '../lib/share'
 import { ShareError } from '../lib/shareStream'
+import ShareIcon from './ShareIcon.vue'
 
 const props = defineProps<{ login: Login }>()
 const emit = defineEmits<{ signedOut: [] }>()
@@ -35,30 +36,26 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="card">
-    <h1>Shared with you</h1>
-    <p class="muted small">Signed in as {{ login.email }}</p>
+  <p v-if="error" class="error" role="alert">
+    {{ error }} <button class="link" type="button" @click="load">Try again</button>
+  </p>
+  <p v-else-if="!shares" class="muted">Loading…</p>
+  <p v-else-if="!shares.length" class="muted">Nothing has been shared with you yet.</p>
 
-    <p v-if="error" class="error" role="alert">
-      {{ error }} <button class="link" type="button" @click="load">Try again</button>
-    </p>
-    <p v-else-if="!shares" class="muted">Loading…</p>
-    <p v-else-if="!shares.length" class="muted">Nothing has been shared with you yet.</p>
-
-    <ul v-else class="shares">
-      <li v-for="share in shares" :key="share.id">
-        <a :href="`/s/${share.id}`" :class="{ dim: share.status !== 'available' }">
-          <span class="icon" aria-hidden="true">{{ share.content_type === 'secret' ? '🔒' : share.content_type === 'folder' ? '📁' : '📄' }}</span>
-          <span class="what">
-            <strong>{{ share.name }}</strong>
-            <span class="muted small">
-              from {{ share.sender_name || share.sender_email }}
-              <template v-if="share.size !== null && share.content_type !== 'secret'"> · {{ formatSize(share.size) }}</template>
-              · {{ STATUS[share.status] ?? `until ${formatDate(share.not_after)}` }}
-            </span>
+  <ul v-else class="shares">
+    <li v-for="share in shares" :key="share.id">
+      <a class="share" :href="`/s/${share.id}`" :class="{ dim: share.status !== 'available' }">
+        <ShareIcon :type="share.content_type" :name="share.name" />
+        <span class="what">
+          <strong>{{ share.name }}</strong>
+          <span class="muted small">
+            from {{ share.sender_name || share.sender_email }}
+            <template v-if="share.size !== null && share.content_type !== 'secret'"> · {{ formatSize(share.size) }}</template>
           </span>
-        </a>
-      </li>
-    </ul>
-  </section>
+          <span class="muted small">{{ STATUS[share.status] ?? `Until ${formatDate(share.not_after)}` }}</span>
+        </span>
+        <i class="bi bi-chevron-right muted" aria-hidden="true"></i>
+      </a>
+    </li>
+  </ul>
 </template>

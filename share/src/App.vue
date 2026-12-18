@@ -8,7 +8,7 @@ import ReceivedList from './views/ReceivedList.vue'
 import ShareView from './views/ShareView.vue'
 import SignIn from './views/SignIn.vue'
 
-// Three pages, from the URL alone:
+// The pages, from the URL alone:
 //   /#<token>   a public link: the token never reaches a server, not even this site's
 //   /s/<id>     a share for named users: they sign in to open it
 //   /           what's been shared with the signed-in user
@@ -28,6 +28,10 @@ const badLink = !signingIn && !token && location.hash.length > 1
 const login = ref<Login | null>(currentLogin())
 const needsLogin = computed(() => !token && (signingIn || !login.value))
 
+// The sign-in page is the other sites', with nothing around it.
+const signin = computed(() => supported() && !badLink && needsLogin.value)
+const home = computed(() => supported() && !badLink && !token && !named && !needsLogin.value)
+
 async function leave() {
   await signOut()
   login.value = null
@@ -35,36 +39,44 @@ async function leave() {
 </script>
 
 <template>
-  <header class="bar">
-    <a class="brand" href="/">Deskconn <span>Share</span></a>
-    <button v-if="login && !token" class="link" type="button" @click="leave">Sign out</button>
-  </header>
+  <div class="page" :class="{ home, signin }">
+    <header v-if="!signin" class="bar">
+      <a class="brand" href="/">Deskconn <span>Share</span></a>
+      <template v-if="login && !token">
+        <span class="user" :title="login.email">{{ login.email }}</span>
+        <button class="signout" type="button" @click="leave">Sign out</button>
+      </template>
+    </header>
 
-  <main>
-    <section v-if="!supported()" class="card">
-      <h1>This browser can’t open shares</h1>
-      <p>
-        Shares come straight from the sender’s computer over WebTransport, which this browser
-        doesn’t support. Open the link in a recent Chrome, Edge or Firefox, or in Safari 26 or later.
-      </p>
-      <p class="muted">Nothing is stored on a server, so there’s no other way to get it.</p>
-    </section>
+    <main>
+      <section v-if="!supported()" class="card">
+        <h1>This browser can’t open shares</h1>
+        <p>
+          Shares come straight from the sender’s computer over WebTransport, which this browser
+          doesn’t support. Open the link in a recent Chrome, Edge or Firefox, or in Safari 26 or later.
+        </p>
+        <p class="muted">Nothing is stored on a server, so there’s no other way to get it.</p>
+      </section>
 
-    <section v-else-if="badLink" class="card">
-      <h1>This link is incomplete</h1>
-      <p>Part of the link is missing or changed. Copy the whole link from the message it came in.</p>
-    </section>
+      <section v-else-if="badLink" class="card">
+        <h1>This link is incomplete</h1>
+        <p>Part of the link is missing or changed. Copy the whole link from the message it came in.</p>
+      </section>
 
-    <ShareView v-else-if="token" :access="{ shareId: token.shareId, secret: token.secret }" />
+      <ShareView v-else-if="token" :access="{ shareId: token.shareId, secret: token.secret }" />
 
-    <SignIn v-else-if="needsLogin" :for-share="!!named" />
+      <SignIn v-else-if="needsLogin" :for-share="!!named" />
 
-    <ShareView v-else-if="named && login" :key="named" :access="{ shareId: named, login }" @signed-out="leave" />
+      <ShareView v-else-if="named && login" :key="named" :access="{ shareId: named, login }" @signed-out="leave" />
 
-    <ReceivedList v-else-if="login" :login="login" @signed-out="leave" />
-  </main>
+      <template v-else-if="login">
+        <h1 class="title">Shared with you</h1>
+        <ReceivedList :login="login" @signed-out="leave" />
+      </template>
+    </main>
 
-  <footer class="foot muted">
-    Files come directly from the sender’s computer, encrypted end to end. Deskconn never stores them.
-  </footer>
+    <footer v-if="!signin" class="foot muted">
+      Files come directly from the sender’s computer, encrypted end to end. Deskconn never stores them.
+    </footer>
+  </div>
 </template>

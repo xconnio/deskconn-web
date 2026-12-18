@@ -11,6 +11,7 @@ import { ShareError } from '../lib/shareStream'
 import FolderBrowser from './FolderBrowser.vue'
 import MediaPreview from './MediaPreview.vue'
 import SecretView from './SecretView.vue'
+import ShareIcon from './ShareIcon.vue'
 
 const props = defineProps<{ access: Access }>()
 const emit = defineEmits<{ signedOut: [] }>()
@@ -133,7 +134,7 @@ onBeforeUnmount(() => machine.reset())
 </script>
 
 <template>
-  <section class="card" aria-live="polite">
+  <section class="card" :class="{ wide: info?.content_type === 'folder' }" aria-live="polite">
     <template v-if="state === 'loading'">
       <p class="muted">Looking up the share…</p>
     </template>
@@ -150,7 +151,7 @@ onBeforeUnmount(() => machine.reset())
         {{ info.content_type === 'secret' ? 'a secret' : info.content_type === 'folder' ? 'a folder' : 'a file' }}
       </p>
       <h1 class="name">
-        <span class="icon" aria-hidden="true">{{ info.content_type === 'secret' ? '🔒' : info.content_type === 'folder' ? '📁' : '📄' }}</span>
+        <ShareIcon :type="info.content_type" :name="info.name" />
         {{ info.name }}
       </h1>
       <dl class="facts">
