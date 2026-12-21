@@ -10,8 +10,9 @@ import makefileIconUrl from '@/assets/icons/makefile.svg?url'
 import goSumIconUrl from '@/assets/icons/go-sum.svg?url'
 import goModIconUrl from '@/assets/icons/go-mod.svg?url'
 
+// Relative, not from Vite's root, which isn't the repository's in the review site (review/).
 const ICON_URLS = import.meta.glob(
-  '/node_modules/material-icon-theme/icons/{assembly,astro,audio,bazel,bun,c,certificate,clojure,cmake,coffee,console,cpp,crystal,csharp,css,d,dart,database,diff,docker,document,editorconfig,elixir,elm,erlang,eslint,fortran,fsharp,gemfile,git,go_gopher,gradle,graphql,groovy,h,handlebars,haskell,hcl,heroku,hpp,html,http,image,java,javascript,jenkins,jinja,jsconfig,json,julia,jupyter,key,kotlin,less,license,lisp,lock,log,lua,markdown,matlab,mdx,nginx,nim,nix,nodejs,npm,objective-c,objective-cpp,ocaml,pascal,pdf,perl,php,pnpm,powershell,prettier,prisma,prolog,proto,pug,python,python-misc,r,racket,react,react_ts,readme,ruby,rust,sass,scala,settings,solidity,svelte,svg,swift,table,tcl,terraform,tex,toml,tsconfig,tune,twig,typescript,vagrant,verilog,video,vim,vue,xml,yaml,yarn,zig,zip}.svg',
+  '../../node_modules/material-icon-theme/icons/{assembly,astro,audio,bazel,bun,c,certificate,clojure,cmake,coffee,console,cpp,crystal,csharp,css,d,dart,database,diff,docker,document,editorconfig,elixir,elm,erlang,eslint,fortran,fsharp,gemfile,git,go_gopher,gradle,graphql,groovy,h,handlebars,haskell,hcl,heroku,hpp,html,http,image,java,javascript,jenkins,jinja,jsconfig,json,julia,jupyter,key,kotlin,less,license,lisp,lock,log,lua,markdown,matlab,mdx,nginx,nim,nix,nodejs,npm,objective-c,objective-cpp,ocaml,pascal,pdf,perl,php,pnpm,powershell,prettier,prisma,prolog,proto,pug,python,python-misc,r,racket,react,react_ts,readme,ruby,rust,sass,scala,settings,solidity,svelte,svg,swift,table,tcl,terraform,tex,toml,tsconfig,tune,twig,typescript,vagrant,verilog,video,vim,vue,xml,yaml,yarn,zig,zip}.svg',
   { eager: true, query: '?url', import: 'default' },
 ) as Record<string, string>
 
@@ -21,8 +22,8 @@ const CUSTOM_ICON_URLS: Record<string, string> = { makefile: makefileIconUrl, 'g
 function iconUrl(name: string): string {
   return (
     CUSTOM_ICON_URLS[name] ??
-    ICON_URLS[`/node_modules/material-icon-theme/icons/${name}.svg`] ??
-    ICON_URLS['/node_modules/material-icon-theme/icons/document.svg']!
+    ICON_URLS[`../../node_modules/material-icon-theme/icons/${name}.svg`] ??
+    ICON_URLS['../../node_modules/material-icon-theme/icons/document.svg']!
   )
 }
 

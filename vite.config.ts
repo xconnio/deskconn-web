@@ -47,10 +47,11 @@ export function appConfigDevPlugin(env: Record<string, string>): Plugin {
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
-// The web app's apps on sites of their own, files.deskconn.com (files/) and terminal.deskconn.com
-// (terminal/): built and deployed apart from the web app, each from its folder. What they share is
-// src/site; the rest, the apps themselves too, is the web app's (src/, as @).
-export function siteConfig(app: 'files' | 'terminal', port: number) {
+// The web app's apps on sites of their own, files.deskconn.com (files/), terminal.deskconn.com
+// (terminal/) and review.deskconn.com (review/): built and deployed apart from the web app, each
+// from its folder. What they share is src/site; the rest, the apps themselves too, is the web app's
+// (src/, as @).
+export function siteConfig(app: 'files' | 'terminal' | 'review', port: number) {
   return defineConfig(({ mode }) => ({
     root: here(app),
     envDir: here('.'),
@@ -97,9 +98,9 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       exclude: ['@xconnio/xconn'],
     },
-    // share/, files/ and terminal/ are their own apps, with their own configs (npm run share:test).
+    // share/, files/, terminal/ and review/ are their own apps, with their own configs (npm run share:test).
     test: {
-      exclude: [...configDefaults.exclude, 'share/**', 'files/**', 'terminal/**'],
+      exclude: [...configDefaults.exclude, 'share/**', 'files/**', 'terminal/**', 'review/**'],
     },
     resolve: {
       alias: {

@@ -3,8 +3,9 @@
 // the web app's /<app>/authorize with sha256(verifier). Signed in there, the web app sends back a
 // one-time code, always to this site, which redeems it with the verifier and the key. The key never
 // travels in a link, and a code is no use without this tab's verifier. The key has the site's role,
-// user:files or user:shell, so it may only do what the site is for on the account's machines; it's kept as the
-// web app keeps its own (the auth store), which signs in, renews and signs out with it.
+// user:files, user:shell or user:review, so it may only do what the site is for on the account's
+// machines; it's kept as the web app keeps its own (the auth store), which signs in, renews and
+// signs out with it.
 import { authService } from '@/services/authService'
 import { useAuthStore } from '@/stores/auth'
 import { generateKeys } from '@/utils/crypto'

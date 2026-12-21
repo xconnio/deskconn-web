@@ -13,6 +13,7 @@ dist
 dist-share
 dist-files
 dist-terminal
+dist-review
 dist-ssr
 coverage
 *.local

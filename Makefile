@@ -28,6 +28,13 @@ run-terminal:
 build-terminal:
 	npm run terminal:build
 
+# review.deskconn.com's site, on port 5177. It signs in as the files site does.
+run-review:
+	npm run review:dev
+
+build-review:
+	npm run review:build
+
 dev-local:
 	VITE_WAMP_WT_URL=https://localhost:8082/wamp \
 	VITE_WAMP_WT_CERT_URL=http://localhost:8083/wt-cert-hash \
