@@ -13,6 +13,8 @@ import { ApplicationError, OwnedSession, type Session } from './xconn'
 const PROBE_TIMEOUT_MS = 3_000
 // How long refusesKey waits for a direct session to tell.
 const KEY_CHECK_TIMEOUT_MS = 3_000
+// How a machine's router refuses the key; before XConn's WAMP spec fixes, with the second.
+const KEY_REFUSED = ['wamp.error.not_authorized', 'wamp.error.authorization_failed']
 
 // A network change kills both sessions, but each notices on its own schedule. One short
 // call tells whether the remaining one still reaches the desktop. deskconnd always
@@ -95,7 +97,7 @@ export class ManagedSession extends OwnedSession {
       this.refused = false
     } catch (err) {
       // Any other error, such as the session being lost, tells nothing.
-      if (!(err instanceof ApplicationError) || err.message !== 'wamp.error.authorization_failed') return
+      if (!(err instanceof ApplicationError) || !KEY_REFUSED.includes(err.message)) return
       this.refused = true
     }
     this.keyChecked()
