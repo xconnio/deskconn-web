@@ -71,6 +71,13 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/review/authorize',
+      name: 'review-authorize',
+      component: () => import('../views/SiteAuthorizeView.vue'),
+      props: { app: 'review' },
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/machine/:realm',
       name: 'desktop-launcher',
       component: () => import('../views/LauncherView.vue'),

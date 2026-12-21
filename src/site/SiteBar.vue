@@ -7,7 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useMachinesStore } from '@/stores/machines'
 
 // A site's top bar: its tabs, a menu to open one on any machine, and signing out.
-defineProps<{
+const props = defineProps<{
   name: string
   tabs: T[]
   /** Null on the machine list, which shows no tabs: they stay open, behind it. */
@@ -16,6 +16,8 @@ defineProps<{
   light?: boolean
   /** The terminal's tabs: see TabStrip. */
   terminal?: boolean
+  /** Asked on Sign out, which goes on only if true. */
+  beforeSignOut?: () => Promise<boolean>
 }>()
 const emit = defineEmits<{
   switch: [id: number]
@@ -32,6 +34,7 @@ const machinesStore = useMachinesStore()
 
 const signingOut = ref(false)
 async function signOut() {
+  if (props.beforeSignOut && !(await props.beforeSignOut())) return
   signingOut.value = true
   try {
     await authStore.logout()

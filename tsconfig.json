@@ -18,6 +18,9 @@
     },
     {
       "path": "./terminal/tsconfig.app.json"
+    },
+    {
+      "path": "./review/tsconfig.app.json"
     }
   ]
 }

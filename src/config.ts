@@ -14,6 +14,8 @@ export const SHARE_URL = runtimeConfig.SHARE_URL ?? import.meta.env.VITE_SHARE_U
 export const FILES_URL = runtimeConfig.FILES_URL ?? import.meta.env.VITE_FILES_URL ?? CONFIG_DEFAULTS.FILES_URL
 // The terminal site (terminal/), likewise through /terminal/authorize.
 export const TERMINAL_URL = runtimeConfig.TERMINAL_URL ?? import.meta.env.VITE_TERMINAL_URL ?? CONFIG_DEFAULTS.TERMINAL_URL
+// The review site (review/), likewise through /review/authorize.
+export const REVIEW_URL = runtimeConfig.REVIEW_URL ?? import.meta.env.VITE_REVIEW_URL ?? CONFIG_DEFAULTS.REVIEW_URL
 
 // Baked in at Docker build time from a GitHub Actions secret (see Dockerfile/docker.yml),
 // not part of the runtime __APP_CONFIG__ path used for the vars above.

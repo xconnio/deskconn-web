@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, provide, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, provide, reactive, ref, watch } from 'vue'
 import type { Session } from '@/services/xconn'
 import type { FileEntry } from '@/types'
 import { createFileBrowser } from '@/utils/fileBrowse'
@@ -26,7 +26,8 @@ const emit = defineEmits<{
   'toggle-review': []
 }>()
 
-const fileBrowser = shallowRef(createFileBrowser(props.session))
+// The review site (review/) replaces a lost session.
+const fileBrowser = computed(() => createFileBrowser(props.session))
 const rootEntries = ref<FileEntry[]>([])
 const rootError = ref('')
 const rootLoading = ref(false)

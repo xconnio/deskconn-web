@@ -8,6 +8,7 @@ on:
       - 'share/**'
       - 'files/**'
       - 'terminal/**'
+      - 'review/**'
 
 concurrency: deploy-web
 

@@ -7,4 +7,5 @@ export const CONFIG_DEFAULTS = {
   SHARE_URL: 'https://share.deskconn.com',
   FILES_URL: 'https://files.deskconn.com',
   TERMINAL_URL: 'https://terminal.deskconn.com',
+  REVIEW_URL: 'https://review.deskconn.com',
 }

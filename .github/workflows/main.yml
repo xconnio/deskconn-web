@@ -45,3 +45,6 @@ jobs:
 
       - name: Build shell
         run: npm run terminal:build
+
+      - name: Build review
+        run: npm run review:build

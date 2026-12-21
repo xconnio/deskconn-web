@@ -24,7 +24,9 @@
     "files:dev": "vite --config files/vite.config.ts",
     "files:build": "vite build --config files/vite.config.ts",
     "terminal:dev": "vite --config terminal/vite.config.ts",
-    "terminal:build": "vite build --config terminal/vite.config.ts"
+    "terminal:build": "vite build --config terminal/vite.config.ts",
+    "review:dev": "vite --config review/vite.config.ts",
+    "review:build": "vite build --config review/vite.config.ts"
   },
   "dependencies": {
     "@noble/ciphers": "^2.4.0",

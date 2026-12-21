@@ -104,7 +104,7 @@ const ownSession = shallowRef<Session | null>(null)
 const activeSession = computed(() => props.session ?? ownSession.value)
 const initError = ref('')
 const isSecure = ref(false)
-const fileBrowser = shallowRef<ReturnType<typeof createFileBrowser> | null>(null)
+const fileBrowser = computed(() => (activeSession.value && isSecure.value ? createFileBrowser(activeSession.value) : null))
 
 async function bootstrapSession() {
   if (!props.session) {
@@ -126,7 +126,6 @@ async function bootstrapSession() {
     initError.value = formatDesktopError(err, 'Failed to establish a secure session')
     return
   }
-  fileBrowser.value = createFileBrowser(session)
 }
 
 // ── Tabs ────────────────────────────────────────────────────────────────────
@@ -620,7 +619,7 @@ const commands = computed<Command[]>(() => {
   ].map((c) => ({ group: '', ...c }))
 })
 
-defineExpose({ requestClose, commands })
+defineExpose({ requestClose, commands, anyDirty })
 
 function confirmPendingClose() {
   const p = pendingClose.value

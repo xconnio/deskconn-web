@@ -1,0 +1,32 @@
+name: deploy-review
+
+on:
+  push:
+    branches:
+      - main
+    # The review site builds from review/ but imports the web app's src/, public/ and vite.config.ts.
+    paths:
+      - 'review/**'
+      - 'src/**'
+      - 'public/**'
+      - 'vite.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+
+concurrency: deploy-review
+
+jobs:
+  deploy:
+    name: Deploy review.deskconn.com
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # Deployed from the repository root: the project's Root Directory (review/) and
+      # review/vercel.json apply on Vercel's side.
+      - name: Deploy
+        run: npx --yes vercel@69 deploy --prod --yes --token "$VERCEL_TOKEN"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_REVIEW_PROJECT_ID }}

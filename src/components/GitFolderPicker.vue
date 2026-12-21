@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import type { Session } from '@/services/xconn'
 import type { FileEntry } from '@/types'
 import { createFileBrowser } from '@/utils/fileBrowse'
@@ -20,7 +20,7 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
-const fileBrowser = shallowRef(createFileBrowser(props.session))
+const fileBrowser = computed(() => createFileBrowser(props.session))
 const currentPath = ref('')
 const homePath = ref('')
 const parentPath = ref<string | undefined>(undefined)
