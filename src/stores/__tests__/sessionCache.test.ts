@@ -174,10 +174,10 @@ describe('desktop session', () => {
     expect(fake.routed!.calls).not.toContain('write')
   })
 
-  it('tells a machine that refuses the key, once direct, from one that takes it or has no direct', async () => {
+  it.each(['wamp.error.not_authorized', 'wamp.error.authorization_failed'])('tells a machine that refuses the key with %s, once direct, from one that takes it or has no direct', async (uri) => {
     const outdated = await connect()
     const refusing = machine('direct')
-    refusing.answers['com.deskconn.ping'] = () => { throw new ApplicationError('wamp.error.authorization_failed') }
+    refusing.answers['com.deskconn.ping'] = () => { throw new ApplicationError(uri) }
     const refuses = outdated.session.refusesKey()
     outdated.peer.connect(refusing)
     expect(await refuses).toBe(true)
