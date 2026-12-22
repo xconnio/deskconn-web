@@ -12,7 +12,6 @@ import { useAccountPanelStore } from './stores/accountPanel'
 import AccountPanel from './components/AccountPanel.vue'
 import CommandPalette from './components/CommandPalette.vue'
 
-
 const DesktopSessionHost = defineAsyncComponent(() => import('./components/DesktopSessionHost.vue'))
 
 const router = useRouter()

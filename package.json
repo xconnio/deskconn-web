@@ -46,7 +46,6 @@
     "idb-keyval": "^6.3.0",
     "material-icon-theme": "^5.39.0",
     "pinia": "^4.1.0",
-    "ssh2": "^1.17.0",
     "vue": "^3.5.44",
     "vue-router": "^5.4.0",
     "vue3-otp-input": "^0.5.40"
