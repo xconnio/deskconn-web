@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onUnmounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, provide, ref, shallowRef, watch } from 'vue'
 
+import GitFolderPicker from '@/components/GitFolderPicker.vue'
 import TextEditor from '@/components/TextEditor.vue'
 import { floatingWindowActionsKey } from '@/composables/floatingWindowToolbar'
 import type { Session } from '@/services/xconn'
@@ -16,9 +17,11 @@ import {
 import type { OpenFiles } from './savedTabs'
 
 // The web app's Text Editor on one machine. Its tabs are in the site's bar with the other machines'
-// (App.vue), and so are its Save and Download buttons.
-const props = defineProps<{ realm: string; focused: boolean } & OpenFiles>()
-const emit = defineEmits<{ close: []; 'update-props': [props: OpenFiles] }>()
+// (App.vue), and so are its Save and Download buttons. picker: a file or folder to pick on this
+// machine, its tab in the bar on show, in place of the editor.
+export type Picker = { id: number; mode: 'open-file' | 'open-folder' }
+const props = defineProps<{ realm: string; focused: boolean; picker?: Picker } & OpenFiles>()
+const emit = defineEmits<{ close: []; 'update-props': [props: OpenFiles]; 'picker-done': [] }>()
 
 const sessionCacheStore = useSessionCacheStore()
 const sessionEncryptionStore = useSessionEncryptionStore()
@@ -86,6 +89,14 @@ watch(editor, () => {
   waiting = ''
 })
 
+// Its tab goes first: the editor, on show again, then gives the file the keys.
+async function picked(path: string) {
+  const mode = props.picker!.mode
+  emit('picker-done')
+  await nextTick()
+  editor.value?.openPicked(mode, path)
+}
+
 defineExpose({
   files,
   activeFileId: computed(() => editor.value?.activeTabId ?? null),
@@ -105,18 +116,28 @@ defineExpose({
     <div v-show="focused" ref="actions" class="editor-actions"></div>
   </Teleport>
   <div class="editor-main">
-    <TextEditor
-      v-if="session"
-      ref="editor"
-      hide-tabs
+    <GitFolderPicker
+      v-if="session && picker"
+      :key="picker.id"
       :session="session"
-      :realm="realm"
-      :focused="focused"
-      :initial-folder="initialFolder"
-      :open-files="openFiles"
-      :active-file="activeFile"
-      @update-props="emit('update-props', $event)"
+      :mode="picker.mode"
+      :initial-path="initialFolder"
+      @confirm="picked"
+      @cancel="emit('picker-done')"
     />
+    <div v-if="session" v-show="!picker" class="editor-host">
+      <TextEditor
+        ref="editor"
+        hide-tabs
+        :session="session"
+        :realm="realm"
+        :focused="focused"
+        :initial-folder="initialFolder"
+        :open-files="openFiles"
+        :active-file="activeFile"
+        @update-props="emit('update-props', $event)"
+      />
+    </div>
     <div v-else class="editor-status" role="status">{{ error || 'Connecting…' }}</div>
   </div>
 </template>
@@ -130,8 +151,18 @@ defineExpose({
 }
 
 .editor-main {
+  position: relative;
   flex: 1;
   min-height: 0;
+}
+
+/* In a tab of its own, nothing behind it to dim. */
+.editor-main :deep(.picker-backdrop) {
+  background: none;
+}
+
+.editor-host {
+  height: 100%;
 }
 
 .editor-status {
