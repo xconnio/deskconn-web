@@ -91,7 +91,6 @@ async function signOut() {
         </ul>
       </div>
     </div>
-    <slot name="actions" />
     <span class="site-user" :title="authStore.user?.email">{{ authStore.user?.email }}</span>
     <button class="site-signout" :disabled="signingOut" @click="signOut">Sign out</button>
   </header>

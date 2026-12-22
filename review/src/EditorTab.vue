@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 
 import GitFolderPicker from '@/components/GitFolderPicker.vue'
 import TextEditor from '@/components/TextEditor.vue'
-import { floatingWindowActionsKey } from '@/composables/floatingWindowToolbar'
 import type { Session } from '@/services/xconn'
 import { useSessionCacheStore } from '@/stores/sessionCache'
 import { useSessionEncryptionStore } from '@/stores/sessionEncryption'
@@ -17,7 +16,7 @@ import {
 import type { OpenFiles } from './savedTabs'
 
 // The web app's Text Editor on one machine. Its tabs are in the site's bar with the other machines'
-// (App.vue), and so are its Save and Download buttons. picker: a file or folder to pick on this
+// (App.vue), and its commands in the bar's menu. picker: a file or folder to pick on this
 // machine, its tab in the bar on show, in place of the editor.
 export type Picker = { id: number; mode: 'open-file' | 'open-folder' }
 const props = defineProps<{ realm: string; focused: boolean; picker?: Picker } & OpenFiles>()
@@ -25,9 +24,6 @@ const emit = defineEmits<{ close: []; 'update-props': [props: OpenFiles]; 'picke
 
 const sessionCacheStore = useSessionCacheStore()
 const sessionEncryptionStore = useSessionEncryptionStore()
-
-const actions = ref<HTMLElement | null>(null)
-provide(floatingWindowActionsKey, actions)
 
 // The machine's session, replaced once lost (the machine slept, the network changed), so what's open
 // can still be saved.
@@ -112,9 +108,6 @@ defineExpose({
 </script>
 
 <template>
-  <Teleport defer to="#editor-actions">
-    <div v-show="focused" ref="actions" class="editor-actions"></div>
-  </Teleport>
   <div class="editor-main">
     <GitFolderPicker
       v-if="session && picker"
@@ -143,13 +136,6 @@ defineExpose({
 </template>
 
 <style scoped>
-.editor-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.2rem;
-  flex-shrink: 0;
-}
-
 .editor-main {
   position: relative;
   flex: 1;

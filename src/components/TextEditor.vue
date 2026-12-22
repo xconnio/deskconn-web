@@ -80,7 +80,8 @@ const props = defineProps<{
   openFiles?: TextEntry[]
   activeFile?: string
   focused?: boolean
-  /** No toolbar or tab strips: the review site (review/) has one strip for every machine's files. */
+  /** No toolbar, tab strips or Save and Download buttons: the review site (review/) has one strip for
+   * every machine's files, and a menu. */
   hideTabs?: boolean
 }>()
 
@@ -91,7 +92,7 @@ const emit = defineEmits<{
   'update-props': [props: { initialFolder?: string; openFiles: TextEntry[]; activeFile?: string }]
 }>()
 
-const actionsHostRef = inject(floatingWindowActionsKey)
+const actionsHostRef = inject(floatingWindowActionsKey, null)
 const actionsTarget = computed(() => actionsHostRef?.value ?? null)
 const toolbarHostRef = inject(floatingWindowToolbarKey, null)
 const toolbarTarget = computed(() => toolbarHostRef?.value ?? null)
@@ -1436,7 +1437,7 @@ onUnmounted(() => {
 
 <template>
   <div class="editor-window">
-    <Teleport :to="actionsTarget ?? 'body'" :disabled="!actionsTarget">
+    <Teleport v-if="!hideTabs" :to="actionsTarget ?? 'body'" :disabled="!actionsTarget">
       <span v-if="activeDirty" class="editor-dirty-dot" title="Unsaved changes"></span>
       <button
         class="editor-action-btn"

@@ -165,7 +165,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
   <div class="site-app">
     <SiteBar
       v-if="authStore.isAuthenticated"
-      class="review-bar"
+      :class="{ 'review-bar': openRealm }"
       name="Review"
       :tabs="stripTabs"
       :active-id="activeStripId"
@@ -194,7 +194,6 @@ onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
           <button class="dropdown-item" @click="c.run()"><i class="bi" :class="c.icon"></i> {{ c.label }}</button>
         </li>
       </template>
-      <template #actions><div id="editor-actions"></div></template>
     </SiteBar>
     <main class="site-main">
       <RouterView :key="route.path" />
@@ -233,8 +232,8 @@ body {
   background: #1e1e1e;
 }
 
-/* deskconn-desktop's terminal: the open tab is the editor's colour and runs into it, the others
-   lie flat on the bar. .site-bar and .site-tabs: over SiteBar's and TabStrip's own, which are scoped. */
+/* With an editor open, deskconn-desktop's terminal: the open tab is the editor's colour and runs
+   into it, the others lie flat on the bar. .site-bar and .site-tabs: over SiteBar's and TabStrip's own, which are scoped. */
 .review-bar.site-bar {
   padding-bottom: 0;
   border-bottom-color: #2c2c30;
