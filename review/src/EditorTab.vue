@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onUnmounted, provide, ref, shallowRef } from 'vue'
+import { computed, onUnmounted, provide, ref, shallowRef, watch } from 'vue'
 
 import TextEditor from '@/components/TextEditor.vue'
-import { floatingWindowActionsKey, floatingWindowToolbarKey } from '@/composables/floatingWindowToolbar'
+import { floatingWindowActionsKey } from '@/composables/floatingWindowToolbar'
 import type { Session } from '@/services/xconn'
 import { useSessionCacheStore } from '@/stores/sessionCache'
 import { useSessionEncryptionStore } from '@/stores/sessionEncryption'
@@ -15,17 +15,15 @@ import {
 
 import type { OpenFiles } from './savedTabs'
 
-// The web app's Text Editor, with a bar where its window's titlebar would be: its Files menu,
-// file tabs, and Save and Download buttons go there.
+// The web app's Text Editor on one machine. Its tabs are in the site's bar with the other machines'
+// (App.vue), and so are its Save and Download buttons.
 const props = defineProps<{ realm: string; focused: boolean } & OpenFiles>()
 const emit = defineEmits<{ close: []; 'update-props': [props: OpenFiles] }>()
 
 const sessionCacheStore = useSessionCacheStore()
 const sessionEncryptionStore = useSessionEncryptionStore()
 
-const toolbar = ref<HTMLElement | null>(null)
 const actions = ref<HTMLElement | null>(null)
-provide(floatingWindowToolbarKey, toolbar)
 provide(floatingWindowActionsKey, actions)
 
 // The machine's session, replaced once lost (the machine slept, the network changed), so what's open
@@ -60,22 +58,57 @@ void connect()
 onUnmounted(() => (unmounted = true))
 
 const editor = ref<InstanceType<typeof TextEditor> | null>(null)
+const files = computed(() => editor.value?.paneStrips.flat() ?? [])
+
+// Nothing open any more: neither a file nor a folder.
+watch([() => files.value.length, () => props.initialFolder], ([count, folder], [hadCount, hadFolder]) => {
+  if (!count && !folder && (hadCount || hadFolder)) emit('close')
+})
+
+// Hidden, the editor can't take the keys, and forgets where it was scrolled to.
+watch(
+  () => props.focused,
+  (focused) => {
+    const id = editor.value?.activeTabId
+    if (focused && id != null) editor.value!.switchTab(id)
+  },
+  { flush: 'post' },
+)
+
+// One of the editor's commands, once there's an editor: not while the machine is offline.
+let waiting = ''
+function run(command: string) {
+  if (editor.value) editor.value.commands.find((c) => c.id === command)?.run()
+  else waiting = command
+}
+watch(editor, () => {
+  if (waiting && editor.value) run(waiting)
+  waiting = ''
+})
+
 defineExpose({
-  hasUnsaved: () => editor.value?.anyDirty ?? false,
+  files,
+  activeFileId: computed(() => editor.value?.activeTabId ?? null),
+  commands: computed(() => editor.value?.commands ?? []),
+  hasUnsaved: computed(() => editor.value?.anyDirty ?? false),
+  run,
+  switchFile: (id: number) => editor.value?.switchTab(id),
+  closeFile: (id: number) => editor.value?.requestCloseTab(id),
+  dragFile: (id: number) => editor.value?.startTabDrag(id),
   /** Asks first if there are unsaved changes: whether to go on. */
   requestClose: async () => (await editor.value?.requestClose()) ?? true,
 })
 </script>
 
 <template>
-  <div class="editor-bar">
-    <div ref="toolbar" class="editor-bar-toolbar"></div>
-    <div ref="actions" class="editor-bar-actions"></div>
-  </div>
+  <Teleport defer to="#editor-actions">
+    <div v-show="focused" ref="actions" class="editor-actions"></div>
+  </Teleport>
   <div class="editor-main">
     <TextEditor
       v-if="session"
       ref="editor"
+      hide-tabs
       :session="session"
       :realm="realm"
       :focused="focused"
@@ -83,34 +116,13 @@ defineExpose({
       :open-files="openFiles"
       :active-file="activeFile"
       @update-props="emit('update-props', $event)"
-      @close="emit('close')"
     />
     <div v-else class="editor-status" role="status">{{ error || 'Connecting…' }}</div>
   </div>
 </template>
 
 <style scoped>
-/* A window's dark titlebar (FloatingWindow's .fwin-titlebar--dark). */
-.editor-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-shrink: 0;
-  min-height: 33px;
-  padding: 0.25rem 0.6rem;
-  border-bottom: 1px solid #1a1a1a;
-  background: linear-gradient(#3c3c3c, #333333);
-  user-select: none;
-}
-
-.editor-bar-toolbar {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-}
-
-.editor-bar-actions {
+.editor-actions {
   display: flex;
   align-items: center;
   gap: 0.2rem;

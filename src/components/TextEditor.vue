@@ -80,6 +80,8 @@ const props = defineProps<{
   openFiles?: TextEntry[]
   activeFile?: string
   focused?: boolean
+  /** No toolbar or tab strips: the review site (review/) has one strip for every machine's files. */
+  hideTabs?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -91,7 +93,7 @@ const emit = defineEmits<{
 
 const actionsHostRef = inject(floatingWindowActionsKey)
 const actionsTarget = computed(() => actionsHostRef?.value ?? null)
-const toolbarHostRef = inject(floatingWindowToolbarKey)
+const toolbarHostRef = inject(floatingWindowToolbarKey, null)
 const toolbarTarget = computed(() => toolbarHostRef?.value ?? null)
 
 const sessionEncryptionStore = useSessionEncryptionStore()
@@ -619,7 +621,10 @@ const commands = computed<Command[]>(() => {
   ].map((c) => ({ group: '', ...c }))
 })
 
-defineExpose({ requestClose, commands, anyDirty })
+// paneStrips and on: for a tab strip of the host's (hideTabs).
+defineExpose({
+  requestClose, commands, anyDirty, paneStrips, activeTabId, switchTab, requestCloseTab, startTabDrag,
+})
 
 function confirmPendingClose() {
   const p = pendingClose.value
@@ -1445,7 +1450,7 @@ onUnmounted(() => {
       </button>
     </Teleport>
 
-    <Teleport :to="toolbarTarget ?? 'body'" :disabled="!toolbarTarget">
+    <Teleport v-if="!hideTabs" :to="toolbarTarget ?? 'body'" :disabled="!toolbarTarget">
       <div class="editor-toolbar">
         <button ref="filesMenuBtnRef" class="files-menu-btn" @click="toggleFilesMenu">
           <i class="bi bi-folder2"></i><span>Files</span>
@@ -1513,7 +1518,7 @@ onUnmounted(() => {
              left/right split the titlebar strips roughly track pane widths.
              Dropping on a strip moves the tab/file into that pane. -->
         <Teleport
-          v-for="(strip, i) in paneStrips"
+          v-for="(strip, i) in hideTabs ? [] : paneStrips"
           :key="i"
           :to="toolbarPanesEl"
           :disabled="!toolbarPanesEl || isInlineStrip(i)"
