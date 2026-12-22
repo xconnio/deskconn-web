@@ -16,6 +16,10 @@ const props = defineProps<{
   light?: boolean
   /** The terminal's tabs: see TabStrip. */
   terminal?: boolean
+  /** Lets tabs be dragged out: see TabStrip. */
+  draggableTabs?: boolean
+  /** The menu's name, shown on its button. */
+  menuLabel?: string
   /** Asked on Sign out, which goes on only if true. */
   beforeSignOut?: () => Promise<boolean>
 }>()
@@ -26,6 +30,7 @@ const emit = defineEmits<{
   add: [realm?: string]
   move: [from: number, to: number]
   'tab-menu': [id: number, event: MouseEvent]
+  'drag-start': [id: number]
 }>()
 
 const router = useRouter()
@@ -54,34 +59,39 @@ async function signOut() {
         :tabs="tabs"
         :active-id="activeId"
         :terminal="terminal"
+        :draggable-tabs="draggableTabs"
         new-tab-title="New tab on this machine"
         @switch="emit('switch', $event)"
         @close="(id) => emit('close', id)"
         @add="emit('add')"
         @move="(from, to) => emit('move', from, to)"
         @tab-menu="(id, e) => emit('tab-menu', id, e)"
+        @drag-start="emit('drag-start', $event)"
       />
       <div class="dropdown">
         <button
           class="site-menu-btn"
-          title="New tab on…"
-          aria-label="New tab on another machine"
+          :title="menuLabel ?? 'New tab on…'"
+          :aria-label="menuLabel ?? 'New tab on another machine'"
           data-bs-toggle="dropdown"
           data-bs-popper-config='{"strategy":"fixed"}'
           aria-expanded="false"
         >
-          <i class="bi bi-chevron-down"></i>
+          {{ menuLabel }} <i class="bi bi-chevron-down"></i>
         </button>
         <ul class="dropdown-menu">
-          <li v-for="m in machinesStore.desktops" :key="m.realm">
-            <button class="dropdown-item" @click="emit('add', m.realm)">
-              <span aria-hidden="true">{{ m.icon }}</span> {{ m.name }}
-            </button>
-          </li>
+          <slot name="machines">
+            <li v-for="m in machinesStore.desktops" :key="m.realm">
+              <button class="dropdown-item" @click="emit('add', m.realm)">
+                <span aria-hidden="true">{{ m.icon }}</span> {{ m.name }}
+              </button>
+            </li>
+          </slot>
           <slot name="menu" />
         </ul>
       </div>
     </div>
+    <slot name="actions" />
     <span class="site-user" :title="authStore.user?.email">{{ authStore.user?.email }}</span>
     <button class="site-signout" :disabled="signingOut" @click="signOut">Sign out</button>
   </header>
@@ -193,6 +203,7 @@ async function signOut() {
 }
 
 .site-menu-btn {
+  white-space: nowrap;
   border: none;
   border-radius: 4px;
   background: none;
