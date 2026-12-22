@@ -141,6 +141,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
   <div class="site-app">
     <SiteBar
       v-if="authStore.isAuthenticated"
+      class="review-bar"
       name="Review"
       :tabs="stripTabs"
       :active-id="activeStripId"
@@ -204,6 +205,39 @@ body {
   flex-direction: column;
   /* The editor's, while it loads. */
   background: #1e1e1e;
+}
+
+/* deskconn-desktop's terminal: the open tab is the editor's colour and runs into it, the others
+   lie flat on the bar. .site-bar and .site-tabs: over SiteBar's and TabStrip's own, which are scoped. */
+.review-bar.site-bar {
+  padding-bottom: 0;
+  border-bottom-color: #2c2c30;
+  background: #141416;
+}
+
+.review-bar.site-bar .site-tabs-row {
+  align-self: flex-end;
+  /* Over the bar's line, which the open tab hides. */
+  margin-bottom: -1px;
+}
+
+.review-bar.site-bar .site-tabs .tab-item {
+  height: 36px;
+  border-right: none;
+  border-radius: 6px 6px 0 0;
+  color: #94a3b8;
+  font-size: 0.8rem;
+}
+
+.review-bar.site-bar .site-tabs .tab-item:hover {
+  background: #26262a;
+  color: #d4d4d4;
+}
+
+.review-bar.site-bar .site-tabs:not(.tab-bar--terminal) .tab-item.tab-active {
+  background: #1e1e1e;
+  color: #d4d4d4;
+  box-shadow: none;
 }
 
 /* A machine in the Files menu. */
