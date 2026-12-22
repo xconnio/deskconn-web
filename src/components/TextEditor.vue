@@ -623,7 +623,7 @@ const commands = computed<Command[]>(() => {
 
 // paneStrips and on: for a tab strip of the host's (hideTabs).
 defineExpose({
-  requestClose, commands, anyDirty, paneStrips, activeTabId, switchTab, requestCloseTab, startTabDrag,
+  requestClose, commands, anyDirty, paneStrips, activeTabId, switchTab, requestCloseTab, startTabDrag, openPicked,
 })
 
 function confirmPendingClose() {
@@ -741,13 +741,19 @@ function onPickerConfirm(path: string) {
   picker.value = null
   if (!p) return
 
-  if (p.mode === 'open-folder') {
+  if (p.mode === 'save-as') {
+    if (p.targetTab) void createNewFile(p.targetTab.doc, path)
+  } else {
+    openPicked(p.mode, path)
+  }
+}
+/** Opens what a picker gave: this one, or one of the host's (the review site's, in a tab of its own). */
+function openPicked(mode: 'open-file' | 'open-folder', path: string) {
+  if (mode === 'open-folder') {
     openedFolderPath.value = path
-  } else if (p.mode === 'open-file') {
+  } else {
     const name = path.split('/').pop() || path
     openFileInTab({ path, name, size: 0 }, true)
-  } else if (p.mode === 'save-as' && p.targetTab) {
-    void createNewFile(p.targetTab.doc, path)
   }
 }
 

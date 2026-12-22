@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, shallowReactive, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowReactive, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
 import { useAccountSession } from '@/composables/useAccountSession'
@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useMachinesStore } from '@/stores/machines'
 
 import type EditorTabType from './EditorTab.vue'
+import type { Picker } from './EditorTab.vue'
 import { loadTabs, saveTabs, type OpenFiles } from './savedTabs'
 
 const EditorTab = defineAsyncComponent(() => import('./EditorTab.vue'))
@@ -35,18 +36,27 @@ watch(
 type Editor = InstanceType<typeof EditorTabType>
 const editors = shallowReactive(new Map<number, Editor>())
 const activeEditor = computed(() => editors.get(activeId.value ?? -1))
-// Commands for editors still loading.
-const waiting = new Map<number, string>()
 function setEditor(id: number, instance: unknown) {
-  if (!instance) {
-    editors.delete(id)
-    return
-  }
-  const editor = instance as Editor
-  editors.set(id, editor)
-  const command = waiting.get(id)
-  waiting.delete(id)
-  if (command) editor.run(command)
+  if (instance) editors.set(id, instance as Editor)
+  else editors.delete(id)
+}
+
+// Files and folders being picked, each in a tab of its own, on its machine's editor (tabId). Their
+// tabs in the bar have ids below 0 (pickerStripId), apart from the files'.
+const pickers = ref<(Picker & { tabId: number })[]>([])
+const activePicker = ref<number | null>(null)
+let nextPicker = 0
+const pickerStripId = (id: number) => -1 - id
+const pickerFor = (tabId: number) =>
+  pickers.value.find((p) => p.id === activePicker.value && p.tabId === tabId)
+// A machine's tab closed: its pickers go with it.
+watch(tabs, () => {
+  pickers.value = pickers.value.filter((p) => tabs.value.some((t) => t.id === p.tabId))
+  if (!pickers.value.some((p) => p.id === activePicker.value)) activePicker.value = null
+})
+function closePicker(id: number) {
+  pickers.value = pickers.value.filter((p) => p.id !== id)
+  if (activePicker.value === id) activePicker.value = null
 }
 
 // A file's tab in the bar, by its editor's id and its own in there. NO_FILE: the tab of a machine
@@ -65,30 +75,44 @@ const stripTabs = computed(() =>
   tabs.value.flatMap((t) => {
     const machine = machinesStore.desktops.find((d) => d.realm === t.realm)?.name ?? 'Machine'
     const files = editors.get(t.id)?.files ?? []
+    const suffix = (label: string) => (tabs.value.length > 1 ? `${label} · ${machine}` : label)
+    const picking = pickers.value
+      .filter((p) => p.tabId === t.id)
+      .map((p) => ({ id: pickerStripId(p.id), label: suffix(p.mode === 'open-file' ? 'Open file…' : 'Open folder…') }))
     if (!files.length) {
       const folder = t.initialFolder?.split('/').filter(Boolean).pop()
-      return [{ id: stripId(t.id, NO_FILE), label: folder ? `${folder} · ${machine}` : machine }]
+      // Only a picker: the machine needs no tab of its own besides.
+      if (picking.length && !folder) return picking
+      return [{ id: stripId(t.id, NO_FILE), label: folder ? `${folder} · ${machine}` : machine }, ...picking]
     }
-    return files.map((f) => ({
-      ...f,
-      id: stripId(t.id, f.id),
-      label: tabs.value.length > 1 ? `${f.label} · ${machine}` : f.label,
-    }))
+    return [...files.map((f) => ({ ...f, id: stripId(t.id, f.id), label: suffix(f.label) })), ...picking]
   }),
 )
-const activeStripId = computed(() =>
-  openRealm.value && activeId.value !== null
-    ? stripId(activeId.value, activeEditor.value?.activeFileId ?? NO_FILE)
-    : null,
-)
+const activeStripId = computed(() => {
+  if (!openRealm.value || activeId.value === null) return null
+  const picker = pickerFor(activeId.value)
+  if (picker) return pickerStripId(picker.id)
+  return stripId(activeId.value, activeEditor.value?.activeFileId ?? NO_FILE)
+})
 
 function switchTo(id: number) {
+  if (id < 0) {
+    const picker = pickers.value.find((p) => pickerStripId(p.id) === id)!
+    activePicker.value = picker.id
+    showTab(tabs.value.find((t) => t.id === picker.tabId)!)
+    return
+  }
+  activePicker.value = null
   const { tab, fileId } = fromStripId(id)
   if (fileId !== NO_FILE) editors.get(tab.id)?.switchFile(fileId)
   showTab(tab)
 }
 
 function closeStripTab(id: number) {
+  if (id < 0) {
+    closePicker(pickers.value.find((p) => pickerStripId(p.id) === id)!.id)
+    return
+  }
   const { tab, fileId } = fromStripId(id)
   if (fileId === NO_FILE) {
     closeTab(tab.id)
@@ -100,18 +124,18 @@ function closeStripTab(id: number) {
 }
 
 function dragFile(id: number) {
+  if (id < 0) return
   const { tab, fileId } = fromStripId(id)
   // Only into a pane of its own machine's editor.
   if (isShown(tab) && fileId !== NO_FILE) editors.get(tab.id)?.dragFile(fileId)
 }
 
-/** Asks for a file or folder to open on a machine, the one on show or another. */
-function open(realm: string, command: 'open-file' | 'open-folder') {
+/** Asks for a file or folder to open on a machine, the one on show or another, in a tab of its own. */
+function open(realm: string, mode: Picker['mode']) {
   const tab = tabs.value.find((t) => t.realm === realm) ?? openTab(realm)
+  pickers.value.push({ id: nextPicker, tabId: tab.id, mode })
+  activePicker.value = nextPicker++
   showTab(tab)
-  const editor = editors.get(tab.id)
-  if (editor) editor.run(command)
-  else waiting.set(tab.id, command)
 }
 
 const MENU_COMMANDS = ['new', 'save', 'save-as', 'download', 'close-project']
@@ -178,12 +202,14 @@ onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
         <EditorTab
           :ref="(editor) => setEditor(tab.id, editor)"
           :realm="tab.realm"
-          :focused="isShown(tab)"
+          :focused="isShown(tab) && !pickerFor(tab.id)"
+          :picker="pickerFor(tab.id)"
           :initial-folder="tab.initialFolder"
           :open-files="tab.openFiles"
           :active-file="tab.activeFile"
           @update-props="Object.assign(tab, $event)"
           @close="closeTab(tab.id)"
+          @picker-done="closePicker(pickerFor(tab.id)!.id)"
         />
       </div>
     </main>
