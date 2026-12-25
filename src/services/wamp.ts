@@ -1,7 +1,7 @@
 import {
-  connectWebTransportCRA,
-  connectWebTransportAnonymous,
-  connectWebTransportCryptosign,
+  connectCRA,
+  connectAnonymous,
+  connectCryptosign,
   type WebTransportCertHash,
   type Session,
   WAMPCRAAuthenticator,
@@ -18,10 +18,7 @@ let certHashesPromise: Promise<WebTransportCertHash[] | undefined> | null = null
 let certHashesCachedAt = 0
 
 async function fetchCertHashes(): Promise<WebTransportCertHash[] | undefined> {
-  if (typeof WebTransport === 'undefined') {
-    throw new Error('This browser does not support WebTransport, which is required to connect. Please use a recent version of Chrome, Edge, or Firefox.')
-  }
-  if (!WAMP_WT_CERT_URL) return undefined
+  if (typeof WebTransport === 'undefined' || !WAMP_WT_CERT_URL) return undefined
   if (!certHashesPromise || Date.now() - certHashesCachedAt > CERT_HASH_CACHE_TTL_MS) {
     certHashesCachedAt = Date.now()
     certHashesPromise = loadCertHashes().catch((err: unknown) => {
@@ -84,16 +81,16 @@ export type WampSession = Session
 
 export const wampService = {
   async connectWithCRA(authId: string, secret: string): Promise<WampSession> {
-    return connectWebTransportCRA(WAMP_WT_URL, WAMP_REALM, authId, secret, await fetchCertHashes())
+    return connectCRA(WAMP_WT_URL, WAMP_REALM, authId, secret, await fetchCertHashes())
   },
 
   async connectWithCryptosign(authId: string, privateKey: string, realm: string): Promise<WampSession> {
-    return connectWebTransportCryptosign(WAMP_WT_URL, realm, authId, privateKey, await fetchCertHashes())
+    return connectCryptosign(WAMP_WT_URL, realm, authId, privateKey, await fetchCertHashes())
   },
 
   // As `desk auth login` starts, before there's a key: only to redeem a sign-in code.
   async connectAnonymous(authId: string): Promise<WampSession> {
-    return connectWebTransportAnonymous(WAMP_WT_URL, WAMP_REALM, authId, await fetchCertHashes())
+    return connectAnonymous(WAMP_WT_URL, WAMP_REALM, authId, await fetchCertHashes())
   },
 
   async connectStandalone(creds: StandaloneCreds, realm: string): Promise<WampSession> {
@@ -103,7 +100,7 @@ export const wampService = {
     // No certificate pinning: browsers only pin certificates valid for at most 14 days, so the
     // machine needs one from a CA the browser trusts (deskconnd --tls-cert/--tls-key).
     return creds.privateKey
-      ? connectWebTransportCryptosign(creds.url, realm, creds.authId, creds.privateKey)
-      : connectWebTransportCRA(creds.url, realm, creds.authId, creds.password ?? '')
+      ? connectCryptosign(creds.url, realm, creds.authId, creds.privateKey)
+      : connectCRA(creds.url, realm, creds.authId, creds.password ?? '')
   },
 }

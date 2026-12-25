@@ -4,13 +4,14 @@ import {
   CryptoSignAuthenticator,
   TicketAuthenticator,
   WebRTCConnection,
-  WebTransportConnection,
+  connect,
   type ClientAuthenticator,
   type Session,
   type WebRTCSession,
 } from '@xconnio/xconn'
 
 import { fromBase64url } from './shareCrypto'
+import { ShareError } from './shareStream'
 
 export type { Session }
 
@@ -21,20 +22,19 @@ interface AppConfig {
 }
 
 export const config = (window as Window & { __APP_CONFIG__?: AppConfig }).__APP_CONFIG__ ?? {
-  WAMP_WT_URL: 'https://api.deskconn.com:8082/wamp',
+  WAMP_WT_URL: 'xconn://api.deskconn.com',
   WEB_APP_URL: 'https://web.deskconn.com',
 }
 
 export const CLOUD_REALM = 'com.deskconn'
 
-/** WebTransport is how the browser reaches Deskconn's router; there's no fallback. */
 export function supported(): boolean {
-  return typeof WebTransport !== 'undefined'
+  return typeof RTCPeerConnection !== 'undefined'
 }
 
 // Local development routers use self-signed certificates the browser is told to trust by hash.
 async function certificateHashes(): Promise<WebTransportHash[] | undefined> {
-  if (!config.WAMP_WT_CERT_URL) return undefined
+  if (typeof WebTransport === 'undefined' || !config.WAMP_WT_CERT_URL) return undefined
   const response = await fetch(config.WAMP_WT_CERT_URL, { cache: 'no-store' })
   if (!response.ok) throw new Error(`certificate hash: ${response.status}`)
   // {"hash": "<base64 or base64url of the certificate's SHA-256>"}, as deskconn-web-app reads it.
@@ -43,19 +43,18 @@ async function certificateHashes(): Promise<WebTransportHash[] | undefined> {
   return [{ algorithm: 'sha-256', value: fromBase64url(hash) as BufferSource }]
 }
 
-/** One connection to the router, carrying the cloud and the machine sessions. */
-export async function connect(): Promise<WebTransportConnection> {
+export async function join(realm: string, authenticator: ClientAuthenticator) {
   try {
-    return await WebTransportConnection.connect(config.WAMP_WT_URL, {
+    return await connect(config.WAMP_WT_URL, realm, {
+      authenticator,
+      serializer: new MsgPackSerializer(),
       serverCertificateHashes: await certificateHashes(),
     })
   } catch (err) {
-    throw new Error(`unreachable: ${err instanceof Error ? err.message : err}`)
+    const message = err instanceof Error ? err.message : String(err)
+    if (message.includes('wamp.error.') || message.includes('io.xconn.error.')) throw err
+    throw new ShareError('unreachable', message)
   }
-}
-
-export function join(transport: WebTransportConnection, realm: string, authenticator: ClientAuthenticator) {
-  return transport.openSession(realm, { authenticator, serializer: new MsgPackSerializer() })
 }
 
 export const ticketLogin = (shareId: string, ticket: string) => new TicketAuthenticator(shareId, ticket, {})

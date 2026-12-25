@@ -30,7 +30,8 @@ XCONN_TRANSPORT_PEER="$PWD/../xconn/target/debug/examples/transport_peer" \
   npm run test:transports
 ```
 
-The tests cover RPC payloads, progressive results, connection ownership, relay
+The tests check that an `xconn://` connection to a WebSocket-only listener negotiates
+Yamux and echoes RPC stream bytes. They also cover WebTransport, progressive results, relay
 bytes/cancellation, and a desktop session's upgrade to WebRTC, fallback to the routed
 session and upgrade again. They use loopback endpoints; they do not establish real-world
 NAT traversal coverage.

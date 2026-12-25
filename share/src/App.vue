@@ -60,7 +60,7 @@ async function leave() {
       <section v-if="!supported()" class="card">
         <h1>This browser can’t open shares</h1>
         <p>
-          Shares come straight from the sender’s computer over WebTransport, which this browser
+          Shares come straight from the sender’s computer over WebRTC, which this browser
           doesn’t support. Open the link in a recent Chrome, Edge or Firefox, or in Safari 26 or later.
         </p>
         <p class="muted">Nothing is stored on a server, so there’s no other way to get it.</p>

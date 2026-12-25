@@ -15,7 +15,7 @@ function devPlugin(env: Record<string, string>): Plugin {
     configureServer(server) {
       server.middlewares.use('/config.js', (_req, res) => {
         const config = {
-          WAMP_WT_URL: env.VITE_WAMP_WT_URL ?? 'https://localhost:8082/wamp',
+          WAMP_WT_URL: env.VITE_WAMP_WT_URL ?? 'xconn://localhost:8082',
           WAMP_WT_CERT_URL: env.VITE_WAMP_WT_CERT_URL ?? 'http://localhost:8083/wt-cert-hash',
           WEB_APP_URL: env.VITE_WEB_APP_URL ?? 'http://localhost:5173',
         }

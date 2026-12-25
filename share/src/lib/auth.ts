@@ -10,7 +10,7 @@ import { randomBytes } from '@noble/ciphers/utils.js'
 import { authService } from '@/services/authService'
 import { wampService } from '@/services/wamp'
 
-import { CLOUD_REALM, anonymousLogin, config, connect, join } from './connection'
+import { CLOUD_REALM, anonymousLogin, config, join } from './connection'
 import { base64url, signingKeyPair } from './shareCrypto'
 
 export interface Login {
@@ -71,9 +71,8 @@ export async function finishSignIn(): Promise<string> {
   }
   if (!answer.get('code') || answer.get('state') !== pending.state) throw new Error('sign_in_invalid')
 
-  const transport = await connect()
+  const session = await join(CLOUD_REALM, anonymousLogin(LOGIN_AUTHID))
   try {
-    const session = await join(transport, CLOUD_REALM, anonymousLogin(LOGIN_AUTHID))
     const result = await session
       .call('com.deskconn.share.signin.redeem')
       .args(answer.get('code'), pending.verifier, pending.publicKey)
@@ -82,7 +81,7 @@ export async function finishSignIn(): Promise<string> {
     const login: Login = { email: authid, privateKey: pending.privateKey, publicKey: pending.publicKey, expiresAt: expires_at }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(login))
   } finally {
-    await transport.close().catch(() => {})
+    await session.close().catch(() => {})
   }
   // Only a path on this site.
   return pending.back.startsWith('/') && !pending.back.startsWith('//') ? pending.back : '/'

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const router = vi.hoisted(() => ({
   joins: [] as { realm: string; login: string; connection: number }[],
   connections: 0,
+  failure: undefined as Error | undefined,
   calls: [] as { realm: string; uri: string; args: unknown[]; kwargs?: unknown }[],
   refuse: new Set<string>(), // realms whose login is refused
   offline: new Set<string>(), // machines' realms, not served while the machine is away
@@ -19,10 +20,6 @@ const router = vi.hoisted(() => ({
 vi.mock('../src/lib/connection', () => ({
   CLOUD_REALM: 'com.deskconn',
   config: { WEB_APP_URL: 'https://web.example' },
-  connect: async () => {
-    const connection = ++router.connections
-    return { connection, close: async () => void router.closed++ }
-  },
   ticketLogin: (id: string, ticket: string) => `ticket ${id} ${ticket}`,
   anonymousLogin: (authid: string) => `anonymous ${authid}`,
   connectDirect: async (signaling: unknown, realm: string, login: string) => {
@@ -34,8 +31,9 @@ vi.mock('../src/lib/connection', () => ({
     }
   },
   keyLogin: (email: string, key: string) => `key ${email} ${key}`,
-  join: async (transport: { connection: number }, realm: string, login: string) => {
-    router.joins.push({ realm, login, connection: transport.connection })
+  join: async (realm: string, login: string) => {
+    if (router.failure) throw router.failure
+    router.joins.push({ realm, login, connection: ++router.connections })
     if (router.refuse.has(realm)) throw new Error('wamp.error.authentication_failed')
     if (router.offline.has(realm)) throw new Error('received ABORT: io.xconn.error.resource_offline')
     return {
@@ -47,7 +45,7 @@ vi.mock('../src/lib/connection', () => ({
         send: () => answer(realm, uri, []),
       }),
       isConnected: () => router.connected,
-      close: async () => {},
+      close: async () => void router.closed++,
     }
   },
 }))
@@ -122,7 +120,7 @@ const guest = (ticket = 'guest-ticket') => `ticket ${NAMED.guest_authid} ${ticke
 
 beforeEach(() => {
   Object.assign(router, {
-    joins: [], calls: [], refuse: new Set(), offline: new Set(), answers: {}, closed: 0, connections: 0, connected: true, direct: [], directClosed: 0,
+    failure: undefined, joins: [], calls: [], refuse: new Set(), offline: new Set(), answers: {}, closed: 0, connections: 0, connected: true, direct: [], directClosed: 0,
   })
   opened.with = []
   store.clear()
@@ -238,14 +236,19 @@ describe('ShareVisit', () => {
     expect(messageFor(new ShareError('machine_offline'))).toContain('offline')
   })
 
-  it('says why a login was refused, and closes the connection', async () => {
+  it('keeps a network failure distinct from an expired login', async () => {
+    const failure = new ShareError('unreachable')
+    router.failure = failure
+    await expect(received(login)).rejects.toBe(failure)
+  })
+
+  it('says why a login was refused', async () => {
     router.refuse.add('com.deskconn')
     const token = parseToken('oKGio6SlpqeoqaqrrK2urwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f')!
     // A public link isn't signed in: it's no reason to sign in again.
     await expect(ShareVisit.start(token)).rejects.not.toMatchObject({ uri: LOGIN_EXPIRED })
     await expect(ShareVisit.start({ shareId: INFO.id, login })).rejects.toMatchObject({ uri: LOGIN_EXPIRED })
     await expect(received(login)).rejects.toMatchObject({ uri: LOGIN_EXPIRED })
-    expect(router.closed).toBe(3)
   })
 
   it('lists what’s been shared with the user, one share per argument', async () => {

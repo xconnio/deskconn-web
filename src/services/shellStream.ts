@@ -1,5 +1,5 @@
 // Client side of deskconn's stream-based interactive shell protocol: one
-// RPC-associated stream over WebRTC or WebTransport per terminal
+// RPC-associated stream over WebRTC or the routed session per terminal
 // tab, reusing fileStream.ts's channel/stream opening and key-exchange
 // helpers. Each message is a [kind_byte] + encryptPayload(...) envelope —
 // kind 0 control JSON, kind 1 raw PTY data (see shellstream.go/

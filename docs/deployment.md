@@ -1,7 +1,16 @@
 # Configuration and deployment
 
-The web app needs a DeskConn Hub with WebTransport enabled. Account-based use
-also needs the management service and database. See DeskConn's
+For the cloud Hub, set `VITE_WAMP_WT_URL=xconn://api.deskconn.com` and leave
+`VITE_WAMP_WT_CERT_URL` empty. The browser tries WebTransport at
+`https://api.deskconn.com/xconn` and falls back to `wss://api.deskconn.com/`.
+The proxy must forward WebSocket upgrades and the `Sec-WebSocket-Protocol` header.
+RPC byte streams require the Hub to negotiate `io.xconn.1` over WebSocket.
+
+An explicit `https://` URL such as `https://localhost:8082/wamp` selects WebTransport only.
+For automatic selection on localhost, serve WebTransport at `/xconn` and plaintext
+WebSocket at `/` on the same port over UDP and TCP respectively.
+
+Account-based use also needs the management service and database. See DeskConn's
 [self-hosting guide](https://github.com/xconnio/deskconn/blob/main/docs/self-hosting.md)
 for the local stack.
 
@@ -11,7 +20,7 @@ For Vite development, copy `.env.example` to `.env.local` and edit its values.
 
 | Variable | Purpose |
 | --- | --- |
-| `VITE_WAMP_WT_URL` | Hub WebTransport endpoint; defaults to `https://localhost:8082/wamp` |
+| `VITE_WAMP_WT_URL` | Hub URL, defaulting to `xconn://localhost:8082` |
 | `VITE_WAMP_WT_CERT_URL` | Certificate-hash endpoint for a self-signed Hub certificate; leave empty for a certificate trusted by the browser |
 | `VITE_WAMP_REALM` | Shared realm; defaults to `com.deskconn` |
 | `VITE_REGISTRATION_AUTHID` | Registration identity; defaults to `deskconn-web-app` |

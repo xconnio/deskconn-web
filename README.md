@@ -32,7 +32,7 @@ flowchart LR
     B <-->|"Automatic direct upgrade"| D
 ```
 
-The routed path uses WebTransport; direct connections use WebRTC, negotiated over the
+The routed path uses WebTransport or Yamux over WebSocket. Direct connections use WebRTC, negotiated over the
 routed session with XConn's managed signaling (`io.xconn.peer.*` in the machine's realm).
 The routed session stays open throughout:
 
@@ -43,7 +43,7 @@ The routed session stays open throughout:
 - Subscriptions are made on the routed session and last as long as it does.
 - The desktop disconnects only when neither session reaches the machine.
 
-A browser with WebTransport support is required. For local certificates and
+For local certificates and
 self-hosting configuration, see [deployment](docs/deployment.md).
 
 ## Local development
