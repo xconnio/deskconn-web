@@ -5,7 +5,7 @@ import {
   MsgPackSerializer,
   CryptoSignAuthenticator,
   WAMPCRAAuthenticator,
-  WebTransportConnection,
+  connect,
   type Session as CoreSession,
   type ClientAuthenticator,
   type Result,
@@ -25,18 +25,9 @@ type Dictionary = Record<string, unknown>
 export type Session = Pick<OwnedSession, keyof OwnedSession>
 
 export class OwnedSession {
-  constructor(
-    native: CoreSession,
-    private readonly transport?: WebTransportConnection,
-    private readonly release?: () => Promise<void>,
-  ) {
+  constructor(native: CoreSession) {
     markRaw(this)
     this.native = markRaw(native)
-    if (release) {
-      native.onDisconnect(() => {
-        void this.leave().catch(() => {})
-      })
-    }
   }
 
   readonly native: Raw<CoreSession>
@@ -101,13 +92,7 @@ export class OwnedSession {
   }
 
   leave(): Promise<void> {
-    return (this.closing ??= (async () => {
-      try {
-        await this.native.close()
-      } finally {
-        await this.release?.()
-      }
-    })())
+    return (this.closing ??= this.native.close())
   }
 
   close() {
@@ -128,14 +113,6 @@ export class OwnedSession {
 
   getSessionDetails() {
     return this.native.details
-  }
-
-  async openSession(realm: string, authenticator: ClientAuthenticator) {
-    if (!this.transport) throw new Error('This session does not support additional relay sessions')
-    return new OwnedSession(
-      await this.transport.openSession(realm, { authenticator, serializer: new MsgPackSerializer() }),
-      this.transport,
-    )
   }
 
   async openRPCStream(procedure: string, input = false): Promise<ReadableWritablePair<Uint8Array, Uint8Array>> {
@@ -187,20 +164,15 @@ export async function connectTransport(
   authenticator: ClientAuthenticator,
   hashes?: WebTransportCertHash[],
 ) {
-  const transport = await WebTransportConnection.connect(url, { serverCertificateHashes: hashes })
-  try {
-    const session = await transport.openSession(realm, {
-      authenticator,
-      serializer: new MsgPackSerializer(),
-    })
-    return new OwnedSession(session, transport, () => transport.close())
-  } catch (error) {
-    await transport.close()
-    throw error
-  }
+  const session = await connect(url, realm, {
+    authenticator,
+    serializer: new MsgPackSerializer(),
+    serverCertificateHashes: hashes,
+  })
+  return new OwnedSession(session)
 }
 
-export function connectWebTransportCRA(
+export function connectCRA(
   url: string,
   realm: string,
   authId: string,
@@ -210,7 +182,7 @@ export function connectWebTransportCRA(
   return connectTransport(url, realm, new WAMPCRAAuthenticator(authId, secret), hashes)
 }
 
-export function connectWebTransportAnonymous(
+export function connectAnonymous(
   url: string,
   realm: string,
   authId: string,
@@ -219,7 +191,7 @@ export function connectWebTransportAnonymous(
   return connectTransport(url, realm, new AnonymousAuthenticator(authId, {}), hashes)
 }
 
-export function connectWebTransportCryptosign(
+export function connectCryptosign(
   url: string,
   realm: string,
   authId: string,

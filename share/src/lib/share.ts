@@ -7,7 +7,7 @@ import type { ClientAuthenticator } from '@xconnio/xconn'
 import type { Share } from '@/services/shares'
 
 import { LOGIN_AUTHID, type Login } from './auth'
-import { CLOUD_REALM, anonymousLogin, connect, connectDirect, join, keyLogin, ticketLogin, type Session } from './connection'
+import { CLOUD_REALM, anonymousLogin, connectDirect, join, keyLogin, ticketLogin, type Session } from './connection'
 import { linkKeys } from './shareCrypto'
 import { openShare, ShareError, type OpenShare, type ShareEntry, type ShareProof } from './shareStream'
 
@@ -149,10 +149,6 @@ export class Machine {
   }
 }
 
-/**
- * A share looked up; open() starts downloading it. Each uses a connection of its own: only the
- * first session on a WebTransport connection carries RPC streams, and the download needs them.
- */
 export class ShareVisit {
   private lookedUp = Date.now()
 
@@ -189,15 +185,15 @@ export class ShareVisit {
   /** Connects to the machine. The download is counted once a file's bytes (or the secret) are sent. */
   async open(): Promise<ShareDownload> {
     const login = await this.machineLogin()
-    const transport = await connect()
+    const signaling = await join(this.info.realm, login()).catch((err) => {
+      if (err instanceof ShareError) throw err
+      // The router serves the machine's realm only while the machine is connected.
+      if (String(err).includes('resource_offline')) throw new ShareError('machine_offline')
+      // Otherwise the share stopped since it was looked up, or its sender may no longer share
+      // from that computer.
+      throw new ShareError('machine_refused')
+    })
     try {
-      const signaling = await join(transport, this.info.realm, login()).catch((err) => {
-        // The router serves the machine's realm only while the machine is connected.
-        if (String(err).includes('resource_offline')) throw new ShareError('machine_offline')
-        // Otherwise the share stopped since it was looked up, or its sender may no longer share
-        // from that computer.
-        throw new ShareError('machine_refused')
-      })
       const direct = await connectDirect(signaling, this.info.realm, login())
       return new ShareDownload(
         direct,
@@ -208,12 +204,12 @@ export class ShareVisit {
         {
           close: async () => {
             await direct.connection.close().catch(() => {})
-            await transport.close()
+            await signaling.close()
           },
         },
       )
     } catch (err) {
-      await transport.close().catch(() => {})
+      await signaling.close().catch(() => {})
       throw err
     }
   }
@@ -221,14 +217,13 @@ export class ShareVisit {
 
 /** share.info: anonymously with a public link's ticket, or with a named user's key. */
 async function lookUp(access: Access, ticket: string | null): Promise<ShareInfo> {
-  const transport = await connect()
+  const login =
+    'login' in access ? keyLogin(access.login.email, access.login.privateKey) : anonymousLogin(LOGIN_AUTHID)
+  const cloud = await join(CLOUD_REALM, login).catch((err) => {
+    if (!('login' in access) || err instanceof ShareError) throw err
+    throw new ShareError(LOGIN_EXPIRED)
+  })
   try {
-    const login =
-      'login' in access ? keyLogin(access.login.email, access.login.privateKey) : anonymousLogin(LOGIN_AUTHID)
-    const cloud = await join(transport, CLOUD_REALM, login).catch((err) => {
-      // Reached the router but refused: a login key that expired or was removed.
-      throw 'login' in access ? new ShareError(LOGIN_EXPIRED) : err
-    })
     const result = await cloud
       .call('com.deskconn.share.info')
       .args(access.shareId)
@@ -236,21 +231,21 @@ async function lookUp(access: Access, ticket: string | null): Promise<ShareInfo>
       .send()
     return result.args[0] as ShareInfo
   } finally {
-    await transport.close().catch(() => {})
+    await cloud.close().catch(() => {})
   }
 }
 
 /** Calls the share service as the signed-in user. */
 async function callAs(login: Login, procedure: string, ...args: unknown[]): Promise<unknown[]> {
-  const transport = await connect()
+  const cloud = await join(CLOUD_REALM, keyLogin(login.email, login.privateKey)).catch((err) => {
+    if (err instanceof ShareError) throw err
+    throw new ShareError(LOGIN_EXPIRED)
+  })
   try {
-    const cloud = await join(transport, CLOUD_REALM, keyLogin(login.email, login.privateKey)).catch(() => {
-      throw new ShareError(LOGIN_EXPIRED)
-    })
     const result = await cloud.call(procedure).args(...args).send()
     return result.args ?? []
   } finally {
-    await transport.close().catch(() => {})
+    await cloud.close().catch(() => {})
   }
 }
 

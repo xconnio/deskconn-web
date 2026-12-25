@@ -12,12 +12,27 @@ export async function exercise(server: Record<string, string>) {
     parseInt(hex, 16),
   )
   const hash = await crypto.subtle.digest('SHA-256', cert)
-  const routed = await connectTransport(
-    server.webtransport!,
-    'realm',
-    new AnonymousAuthenticator(),
-    [{ algorithm: 'sha-256', value: hash }],
+  const open = (realm: string) => connectTransport(
+    server.webtransport!, realm, new AnonymousAuthenticator(), [{ algorithm: 'sha-256', value: hash }],
   )
+  const fallback = await connectTransport(
+    'xconn://' + new URL(server.ws!).host, 'realm', new AnonymousAuthenticator(), [],
+  )
+  try {
+    check(fallback.native.transport === 'yamux', 'Expected Yamux over WebSocket')
+    const stream = await fallback.openRPCStream('rpc.stream')
+    const writer = stream.writable.getWriter()
+    const reader = stream.readable.getReader()
+    await writer.write(new Uint8Array([0, 255, 42]))
+    check((await reader.read()).value?.join() === '0,255,42', 'Fallback bytes changed')
+    await reader.cancel()
+    await writer.abort()
+  } finally {
+    await fallback.leave()
+  }
+
+  const routed = await open('realm')
+  check(routed.native.transport === 'webtransport', 'Expected WebTransport')
   check(reactive({ session: routed }).session === routed, 'Vue proxied a native transport owner')
   let stage = 'routed RPC'
   try {
@@ -26,11 +41,6 @@ export async function exercise(server: Record<string, string>) {
         'hello',
       'RPC arguments changed',
     )
-    stage = 'child session'
-    const child = await routed.openSession('realm', new AnonymousAuthenticator())
-    await child.leave()
-    check(routed.isConnected(), 'Closing a child closed the shared connection')
-
     stage = 'relay stream'
     const stream = await routed.openRPCStream('rpc.stream')
     const writer = stream.writable.getWriter()
@@ -48,9 +58,9 @@ export async function exercise(server: Record<string, string>) {
 
     // The fixture's "edge" realm answers app.path on both paths, and advertises the direct one.
     stage = 'managed session'
-    const machine = await routed.openSession('edge', new AnonymousAuthenticator())
+    const machine = await open('edge')
     await machine.native.register('com.deskconn.ping', () => new Result())
-    const hub = await routed.openSession('edge', new AnonymousAuthenticator())
+    const hub = await open('edge')
     const modes: boolean[] = []
     const session = new ManagedSession(
       hub, async () => new AnonymousAuthenticator(), (direct) => modes.push(direct))
@@ -105,7 +115,7 @@ export async function exercise(server: Record<string, string>) {
       await machine.leave()
     }
     check(disconnects === 1 && !hub.isConnected(), 'Leaving left a session open')
-    check(routed.isConnected(), 'Leaving a desktop closed the shared connection')
+    check(routed.isConnected(), 'Leaving a desktop closed the routed session')
     return { rpc: true, relay: true, webrtc: true, progressiveResults: true }
   } catch (error) {
     throw new Error(`${stage}: ${String(error)}`, { cause: error })

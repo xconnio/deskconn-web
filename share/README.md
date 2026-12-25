@@ -45,8 +45,8 @@ shown, and can be copied while hidden.
 The preview code is the web app's: file types from `src/utils/fileTypes.ts`, the range-request
 proxy from `src/swStream.ts` (both service workers use it) and `src/utils/mediaStream.ts`.
 
-It needs WebTransport (recent Chrome, Edge or Firefox; Safari 26+). Other browsers get a page
-saying so; there's no fallback, since the bytes come from the sender's machine through the router.
+The browser connects to the Hub over WebTransport or WebSocket for signaling.
+Downloads require a direct WebRTC connection to the sender.
 
 ## Development
 
@@ -69,7 +69,7 @@ share.deskconn.com is the `deskconn-share` Vercel project (`share/vercel.json`),
 
 | Variable | Default |
 |---|---|
-| `WAMP_WT_URL` | `https://api.deskconn.com:8082/wamp` |
+| `WAMP_WT_URL` | `xconn://api.deskconn.com` |
 | `WAMP_WT_CERT_URL` | empty: the router's certificate is trusted normally |
 | `WEB_APP_URL` | `https://web.deskconn.com`, linked for creating an account |
 
